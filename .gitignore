@@ -1,0 +1,8 @@
+.tmp/
+.venv/
+evidence/
+_site/
+.env
+node_modules/
+__pycache__/
+.DS_Store
