@@ -33,12 +33,12 @@ with tempfile.TemporaryDirectory() as t:
     t = Path(t)
     make_evidence(t / "ev")
     page = build.build(t / "ev", t / "out", expect_sha="abc1234def").read_text()
-    assert "504 Gateway Timeout" in page and "200 OK" in page
+    assert '504<span class="reason"> Gateway Timeout' in page and '200<span class="reason"> OK' in page
     assert "<script>x</script>" not in page and "&lt;script&gt;" in page, "log lines must be escaped"
     assert "<mark>upstream timed out</mark>" in page
     assert "1 to 6" in page and "fresh install" in page
     assert "$" not in page.split("<body>")[1].replace("$(", ""), "unfilled template placeholder"
-    assert (t / "out/evidence/run-1/failure.tsv").is_file() and (t / "out/style.css").is_file()
+    assert (t / "out/evidence/run-1/failure.tsv").is_file() and "evidence/run-2/fix.tsv" in page and (t / "out/style.css").is_file()
 
     # Wrong commit and failed recovery must both refuse to build.
     cmd = [sys.executable, str(HERE / "build.py"), "--evidence", str(t / "ev"), "--out", str(t / "o2")]

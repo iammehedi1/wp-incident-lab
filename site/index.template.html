@@ -15,9 +15,9 @@
 </div>
 <header class="masthead">
   <div class="wrap">
-    <h1>WordPress returned 504s because its one PHP-FPM worker was busy</h1>
+    <h1>WordPress returned 504s because its one PHP&#8209;FPM worker was busy</h1>
     <p class="lede">This lab runs nginx, PHP-FPM, MariaDB and a seeded WordPress site in Docker Compose. It shrinks the PHP-FPM pool to one worker, sends a small burst of slow requests, and records the 504s, the log lines that explain them, the measured fix, and the recovery.</p>
-    <p class="provenance">Lab results from commit $commit_link, recorded by $run_link on a disposable $runner runner at <time>$generated_at</time>. The site, its posts and its traffic are synthetic. Every request went to <code>127.0.0.1</code> on the runner.</p>
+    <p class="provenance">Lab results from commit $commit_link, recorded by $run_link on a disposable $runner runner at <time datetime="$generated_at">$generated_human</time>. The site, its posts and its traffic are synthetic. Every request went to <code>127.0.0.1</code> on the runner.</p>
   </div>
 </header>
 
@@ -42,8 +42,8 @@
     <p>The lab ran $run_count full cycles in one CI job. Each cycle started from empty volumes and ended with a reset.</p>
     <div class="table-wrap" role="region" tabindex="0" aria-label="Results per run">
       <table>
-        <caption>Lab results per run</caption>
-        <thead><tr><th scope="col">Run</th><th scope="col" class="num">Baseline</th><th scope="col" class="num">Burst before fix</th><th scope="col" class="num">Burst after fix</th><th scope="col" class="num">pm.max_children</th></tr></thead>
+        <caption>Lab results per run. Workers is <code>pm.max_children</code> before and after the fix.</caption>
+        <thead><tr><th scope="col">Run</th><th scope="col" class="num">Baseline 200s</th><th scope="col" class="num">Burst 504s, before fix</th><th scope="col" class="num">Burst 200s, after fix</th><th scope="col" class="num">Workers</th></tr></thead>
         <tbody>$summary_rows</tbody>
       </table>
     </div>
@@ -97,9 +97,9 @@
         <line x1="100" y1="202" x2="100" y2="246" class="d-line" marker-end="url(#aht)"/>
         <line x1="100" y1="322" x2="100" y2="406" class="d-line" marker-end="url(#aht)"/>
         <line x1="100" y1="482" x2="100" y2="526" class="d-line" marker-end="url(#aht)"/>
-        <path d="M252 160 C 300 150, 300 60, 252 46" class="d-fail" marker-end="url(#ahft)"/>
-        <text x="306" y="96" class="d-label d-label-fail" text-anchor="middle">504</text>
-        <text x="306" y="116" class="d-label d-label-fail" text-anchor="middle">at 5 s</text>
+        <path d="M252 160 C 290 150, 290 60, 252 46" class="d-fail" marker-end="url(#ahft)"/>
+        <text x="322" y="96" class="d-label d-label-fail" text-anchor="middle">504</text>
+        <text x="322" y="116" class="d-label d-label-fail" text-anchor="middle">at 5 s</text>
         <g class="d-queue" aria-hidden="true"><rect x="124" y="340" width="34" height="22" rx="4"/><rect x="164" y="340" width="34" height="22" rx="4"/><rect x="204" y="340" width="34" height="22" rx="4"/></g>
         <text x="124" y="386" class="d-meta">listen queue</text>
       </svg>
@@ -118,12 +118,12 @@
 
   <section id="evidence" aria-labelledby="evidence-h">
     <h2 id="evidence-h">Baseline, failure, recovery</h2>
-    <p>Each burst sends three <code>?lab-slow=3</code> requests at once, then one ordinary home page request a second later. The bar shows total time; the vertical line marks nginx's 5 second timeout. Times are lab results from one runner and will vary.</p>
+    <p>Each burst sends three <code>?lab-slow=3</code> requests at once, then one ordinary home page request a second later. Time is the total time curl waited. On wider screens a bar shows it against nginx's 5 second timeout, drawn as a dashed line. Times are lab results from one runner and will vary.</p>
     <h3>Baseline</h3>
     <p>One request at a time, every page answers. The slow endpoint on its own is slow but succeeds.</p>
     $baseline_table
     <h3>Failure</h3>
-    <p>With one worker, the first slow request takes the worker for 3 seconds. The rest queue behind it, run out nginx's 5 seconds, and get 504. The ordinary visitor fails too. $fail_504 of $fail_total requests returned 504.</p>
+    <p>With one worker, one slow request holds the worker for 3 seconds. The others wait in the queue, use up nginx's 5 seconds, and get 504. The ordinary visitor fails too. $fail_504 of $fail_total requests returned 504.</p>
     $failure_table
     <h3>Recovery</h3>
     <p>After the fix, the same burst runs in parallel workers and every request returns 200.</p>
@@ -137,7 +137,7 @@
     $nginx_log
     <h3>PHP-FPM log</h3>
     $fpm_log
-    <p class="muted">Excerpt from the first run. The full logs are in the evidence files below. Addresses are Docker bridge addresses inside the runner.</p>
+    <p class="muted">First six nginx lines and the PHP-FPM warning from the first run, in log order. The full logs are in the evidence files below. Addresses are Docker bridge addresses inside the runner.</p>
   </section>
 
   <section id="fix" aria-labelledby="fix-h">
@@ -175,7 +175,7 @@ make reset     # remove containers and volumes</code></pre>
   <section id="files" aria-labelledby="files-h">
     <h2 id="files-h">Evidence files</h2>
     <p>Raw files from the CI run that built this page. Each run folder holds its request timings, the full nginx and PHP-FPM logs, and the fix measurement.</p>
-    <ul class="files">$evidence_files</ul>
+    <div class="file-groups">$evidence_files</div>
   </section>
 
   <section id="limits" aria-labelledby="limits-h">

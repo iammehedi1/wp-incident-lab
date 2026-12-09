@@ -16,7 +16,7 @@ from string import Template
 HERE = Path(__file__).resolve().parent
 TIMEOUT_S = 5.0  # nginx fastcgi_read_timeout in lab/nginx/default.conf
 REPO_URL = "https://github.com/iammehedi1/wp-incident-lab"
-STATUS_TEXT = {"200": "200 OK", "504": "504 Gateway Timeout", "000": "no response"}
+STATUS_TEXT = {"200": " OK", "504": " Gateway Timeout", "000": " no response"}
 
 
 def fail(msg):
@@ -46,7 +46,9 @@ def count(rows, status):
 
 def status_cell(code):
     kind = {"200": "ok", "504": "fail"}.get(code, "warn")
-    return f'<span class="status status-{kind}">{esc(STATUS_TEXT.get(code, code))}</span>'
+    # The reason phrase is hidden on narrow screens so the timing column stays in view.
+    return (f'<span class="status status-{kind}">{esc(code)}'
+            f'<span class="reason">{esc(STATUS_TEXT.get(code, ""))}</span></span>')
 
 
 def request_table(rows, caption):
@@ -70,7 +72,7 @@ def request_table(rows, caption):
         '<div class="table-wrap" role="region" tabindex="0" aria-label="' + esc(caption) + '">'
         f"<table><caption>{esc(caption)}</caption>"
         '<thead><tr><th scope="col">Request</th><th scope="col">Path</th><th scope="col">Result</th>'
-        '<th scope="col" class="num">Total time</th>'
+        '<th scope="col" class="num">Time</th>'
         f'<th scope="col"><span class="visually-hidden">Timing bar, </span>vs {TIMEOUT_S:.0f} s timeout</th>'
         "</tr></thead><tbody>" + "".join(body) + "</tbody></table></div>"
     )
@@ -125,29 +127,31 @@ def build(evidence, out, expect_sha=None):
     summary_rows = "".join(
         "<tr>"
         f'<th scope="row">{esc(r["name"])}</th>'
-        f'<td class="num">{count(r["baseline"], "200")}/{len(r["baseline"])} returned 200</td>'
-        f'<td class="num">{count(r["failure"], "504")}/{len(r["failure"])} returned 504</td>'
-        f'<td class="num">{count(r["recovery"], "200")}/{len(r["recovery"])} returned 200</td>'
+        f'<td class="num">{count(r["baseline"], "200")}/{len(r["baseline"])}</td>'
+        f'<td class="num">{count(r["failure"], "504")}/{len(r["failure"])}</td>'
+        f'<td class="num">{count(r["recovery"], "200")}/{len(r["recovery"])}</td>'
         f'<td class="num">{esc(r["fix"].get("max_children_before"))} to {esc(r["fix"].get("max_children_after"))}</td>'
         "</tr>"
         for r in runs
     )
 
-    nginx_lines = [l for l in r1["decisive"] if "upstream timed out" in l][:3]
-    nginx_lines += [l for l in r1["decisive"] if "status=504" in l][:4]
+    nginx_lines = [l for l in r1["decisive"] if "upstream timed out" in l or "status=504" in l][:6]
     fpm_lines = [l for l in r1["decisive"] if "max_children" in l][:2]
 
     fix = r1["fix"]
     rss_kb = int(fix["worker_peak_rss_kb"])
     sha = meta.get("sha", "local")
-    files = []
-    for f in sorted(evidence.rglob("*")):
-        if f.is_file():
-            rel = f.relative_to(evidence).as_posix()
-            files.append(
-                f'<li><a href="evidence/{esc(rel)}"><code>{esc(rel)}</code></a> '
-                f'<span class="muted">{f.stat().st_size:,} bytes</span></li>'
-            )
+    def file_item(f):
+        rel = f.relative_to(evidence).as_posix()
+        return (f'<li><a href="evidence/{esc(rel)}"><code>{esc(f.name)}</code></a> '
+                f'<span class="muted">{f.stat().st_size:,} bytes</span></li>')
+
+    groups = [("Run metadata", sorted(p for p in evidence.iterdir() if p.is_file()))]
+    groups += [(d.name, sorted(p for p in d.rglob("*") if p.is_file())) for d in run_dirs]
+    files = [
+        f'<div class="file-group"><h3>{esc(name)}</h3><ul class="files">{"".join(map(file_item, fs))}</ul></div>'
+        for name, fs in groups if fs
+    ]
 
     run_link = (
         f'<a href="{esc(meta["run_url"])}">CI run {esc(meta.get("run_id"))}</a>'
@@ -162,6 +166,7 @@ def build(evidence, out, expect_sha=None):
         "commit_link": commit_link,
         "run_link": run_link,
         "generated_at": esc(meta.get("generated_at", "")),
+        "generated_human": esc(meta.get("generated_at", "").replace("T", " ").replace("Z", " UTC")),
         "runner": esc(meta.get("runner", "")),
         "run_count": str(len(runs)),
         "summary_rows": summary_rows,
