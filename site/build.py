@@ -8,6 +8,7 @@ import argparse
 import csv
 import html
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -85,8 +86,8 @@ def log_block(lines, label):
     out = []
     for line in lines:
         text = esc(line)
-        for phrase in HIGHLIGHT:
-            text = text.replace(esc(phrase), f"<mark>{esc(phrase)}</mark>")
+        for phrase in HIGHLIGHT:  # whole-token match, so upstream_status=504 stays plain
+            text = re.sub(r"(?<![\w])" + re.escape(esc(phrase)), lambda m: f"<mark>{m.group(0)}</mark>", text)
         out.append(text)
     body = "\n".join(out) if out else "(no matching lines in this run)"
     return f'<pre class="log" tabindex="0" aria-label="{esc(label)}"><code>{body}</code></pre>'

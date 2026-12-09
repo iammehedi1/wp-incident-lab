@@ -1,0 +1,58 @@
+# Release notes
+
+## v0.1.0 (2026-12-09)
+
+First public release: one reproducible incident (constrained PHP-FPM pool, nginx 504), its CI lab, and a static walkthrough built from the evidence of the same CI run.
+
+### Tested commit
+
+- Code and lab tested at `0879d1e040a2811e54a294fa844d9f4a3e1caf01`.
+- CI run: https://github.com/iammehedi1/wp-incident-lab/actions/runs/48335968711 (lint, lab, pages: all success).
+- The commit that adds these notes also fixes log-line highlighting in `site/build.py` (only the `status=504` token, not `upstream_status=504`). It runs the same workflow, so the live page shows that commit's SHA and its own run.
+
+### Lab results (CI, `ubuntu-latest`, commit `0879d1e`)
+
+All numbers are lab results from one shared runner.
+
+| Run | Baseline | Burst before fix | Burst after fix | pm.max_children |
+|---|---|---|---|---|
+| run-1 | 3/3 returned 200 | 3/4 returned 504 | 4/4 returned 200 | 1 to 5 |
+| run-2 | 3/3 returned 200 | 3/4 returned 504 | 4/4 returned 200 | 1 to 5 |
+
+- 504s arrived at about 5.00 s (nginx `fastcgi_read_timeout 5s`); successful slow requests took about 3.03 s.
+- Peak worker RSS (`VmHWM`) was about 48 MB, so `floor(256 MB / peak)` gave 5 workers.
+- Decisive lines captured in both runs: nginx `upstream timed out (110: Operation timed out) while reading response header from upstream` and PHP-FPM `server reached pm.max_children setting (1), consider raising it`.
+- Run 2 started with a fresh WordPress install after `make reset` removed containers and volumes.
+
+### Checks run locally (macOS, no Docker)
+
+- `make test`: `bash -n scripts/*.sh`, `shellcheck scripts/*.sh` (shellcheck-py in `.venv`), `python3 -m py_compile site/build.py`, `python3 site/test_build.py`. Pass.
+- `python3 site/build.py --evidence <downloaded CI evidence> --out .tmp/site --expect-sha <sha>` with evidence from `gh run download`. Pass.
+- Playwright (Chromium) against the local build over `http://127.0.0.1:10150`: 1440x900 and 390x844, no page-level horizontal scroll, no console or network errors, fonts loaded, tab order and visible focus on every stop.
+- Scrub: `git grep` for keys, secrets, tokens, private keys, emails and IPs. Hits: the lab-only DB placeholder in `compose.yaml`, `MARIADB_RANDOM_ROOT_PASSWORD`, a runtime-generated admin password that is never stored, `lab-admin@example.test` (reserved domain), `id-token: write` for Pages, and `127.0.0.1`. All justified.
+- Not run locally: anything needing Docker (`docker compose config`, the lab itself).
+
+### Checks run only in CI
+
+- `docker compose config -q`.
+- `make test` (same as local).
+- `make ci`: two full cycles of `up, baseline, repro, logs, fix, verify, reset`, with assertions on every step (see README, Tests).
+- Pages build with `--expect-sha $GITHUB_SHA`, from the evidence artifact of the same run.
+
+### Publication
+
+- Repo: https://github.com/iammehedi1/wp-incident-lab (public, created under `iammehedi1` after `gh api user -q .login` returned `iammehedi1`).
+- Pages: https://iammehedi1.github.io/wp-incident-lab/ (GitHub Actions deploy). Deploy job succeeded for `0879d1e`.
+
+### Verification at the published URL (commit `0879d1e`)
+
+- `curl` returned 200 for the page, `style.css`, the fonts and all 29 relative links, including every evidence file.
+- Live `evidence/meta.json` named `0879d1e` and run `48335968711`, the same commit and run as the page.
+- Playwright at 1440x900 and 390x844: no page-level horizontal scroll, all four tables fit at 390 px, no console or network errors, both fonts loaded.
+- Keyboard: skip link first, then the top-bar link, provenance links, table of contents, scrollable tables and log blocks, and evidence links. Every stop showed a 3 px solid outline. Link targets were 44 px or taller.
+
+### Blockers and limits
+
+- No blockers.
+- The Compose lab has never run on a local machine; it has only run on GitHub-hosted runners.
+- No PHP fatal or slow-query exercise yet. The brief allows one only after the primary lab passes; it is left for a later release.

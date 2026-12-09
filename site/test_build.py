@@ -25,6 +25,7 @@ def make_evidence(root, recovery_status="200"):
         (d / "fix.tsv").write_text("worker_peak_rss_kb\t40960\nmemory_budget_mb\t256\ncap\t8\nmax_children_before\t1\nmax_children_after\t6\n")
         (d / "decisive-failure.log").write_text(
             '2026/01/01 [error] upstream timed out <script>x</script> "GET /?lab-slow=3"\n'
+            '"GET /" status=504 upstream_status=504\n'
             "WARNING: [pool www] server reached pm.max_children setting (1), consider raising it\n")
         (d / "seed.txt").write_text("fresh_install=yes\n")
 
@@ -36,6 +37,7 @@ with tempfile.TemporaryDirectory() as t:
     assert '504<span class="reason"> Gateway Timeout' in page and '200<span class="reason"> OK' in page
     assert "<script>x</script>" not in page and "&lt;script&gt;" in page, "log lines must be escaped"
     assert "<mark>upstream timed out</mark>" in page
+    assert "<mark>status=504</mark> upstream_status=504" in page, "only the status token is highlighted"
     assert "1 to 6" in page and "fresh install" in page
     assert "$" not in page.split("<body>")[1].replace("$(", ""), "unfilled template placeholder"
     assert (t / "out/evidence/run-1/failure.tsv").is_file() and "evidence/run-2/fix.tsv" in page and (t / "out/style.css").is_file()
