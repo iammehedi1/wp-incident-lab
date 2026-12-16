@@ -25,7 +25,7 @@ lint:
 	mypy
 	actionlint
 	for f in $(PHP_FILES); do php -l "$$f" > /dev/null || exit 1; done
-	tsc -p site
+	npx --no-install tsc -p site
 
 test:
 	pytest -q
