@@ -7,7 +7,7 @@ An incident scenario library with an incident console. Two scenarios pass every 
 ### Tested commit
 
 - Lab numbers in the README: CI run https://github.com/iammehedi1/wp-incident-lab/actions/runs/49790198581 at `2ef357d` (lint success; `fpm-saturation` and `innodb-lock-wait` passed, the other three failed their expectations, so the run failed).
-- Release commit, its CI run and Pages result: see the final section below, filled in after the run.
+- Release commit, its CI run and Pages result: listed in the GitHub release v0.2.0.
 
 ### Checks
 

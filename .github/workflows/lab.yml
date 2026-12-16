@@ -70,18 +70,11 @@ jobs:
           if-no-files-found: error
 
   pages:
-    # Builds the incident console from the evidence this same run produced, tests it in a real
-    # browser, then deploys. If the lab fails, nothing is published.
+    # Builds the incident console from the evidence this same run produced and tests it in a real
+    # browser. If the lab fails, nothing is published.
     needs: lab
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -103,6 +96,18 @@ jobs:
         with:
           path: _site
           name: github-pages-${{ github.run_attempt }}
+
+  deploy:
+    # Separate job: deploy-pages finds the artifact reliably only after the uploading job ends.
+    needs: pages
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v5
         with:
