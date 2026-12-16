@@ -1,0 +1,47 @@
+{
+  "title": "InnoDB row lock wait fills the PHP pool: 504 on every page",
+  "nav": "InnoDB lock wait (504)",
+  "symptom": "A stats export opens a transaction, locks the view-counter rows with SELECT ... FOR UPDATE and keeps the transaction open. Every post view waits on that lock while holding a PHP worker.",
+  "verdict": "A long export transaction holds row locks on `wp_postmeta`. Each post view's `UPDATE` waits on them (up to {{phases.incident.db.max_lock_waits:int}} at once) while holding a PHP worker; the pool fills and even the home page, which takes no lock, gets 504.",
+  "decisive": "`INNODB_LOCK_WAITS` shows many waiting `UPDATE wp_postmeta` statements and one blocking transaction that is old and idle.",
+  "story": [
+    "Each post view runs a small `UPDATE` to count views. A nightly stats export, version 1, reads the counters with `SELECT ... FOR UPDATE` inside one transaction and then works for minutes before it commits.",
+    "While the export holds the lock, every post view waits on it. `innodb_lock_wait_timeout` is 50 s, longer than nginx's 10 s, so the request has already failed by the time MariaDB gives up. Post views fill all {{phases.incident.fpm.max_active:int}} workers; then the home page queues behind them and fails too.",
+    "Mitigation: find the transaction others are waiting on and kill it. The lab killed thread {{fix.blocking_thread:int}}, open {{fix.blocking_trx_age_s:int}} s. Fix: version 2 of the export reads a consistent snapshot without `FOR UPDATE`, and ran again during verification with {{phases.verify.db.max_lock_waits:int}} lock waits."
+  ],
+  "diagnose_intro": "Post pages and then the home page start returning 504. Pick the checks you would run, then name the cause.",
+  "checks": {
+    "http-probe": {"verdict": "supports", "note": "The home page times out even though it does not write anything. It is waiting for a free worker."},
+    "nginx-error-log": {"verdict": "supports", "note": "`upstream timed out`: FPM is up but its workers are not answering."},
+    "nginx-access-status": {"verdict": "supports", "note": "Both post and home fail. Look at which failed first in the timeline: posts lead, home follows once the pool is full."},
+    "fpm-status": {"verdict": "supports", "note": "All workers busy with a queue. Saturation, but not yet the reason."},
+    "fpm-log": {"verdict": "supports", "note": "`executing too slow` for post URLs."},
+    "fpm-slowlog": {"verdict": "supports", "note": "Traces end in `mysqli_query()` called from `lab-view-counter`: the workers are waiting on the database, not on PHP code."},
+    "fpm-access-top": {"verdict": "supports", "note": "Long PHP durations on post pages; home pages that did get a worker finish quickly."},
+    "mysql-processlist": {"verdict": "supports", "note": "Many sessions in `Updating` on `wp_postmeta` and one session in `Sleep` that has been connected the longest. The sleeping one is the suspect."},
+    "innodb-lock-waits": {"verdict": "decisive", "note": "Every waiting `UPDATE` points at the same blocking transaction. That transaction's thread is what to kill."},
+    "innodb-status": {"verdict": "supports", "note": "One transaction `ACTIVE` for a long time with row locks, and many `LOCK WAIT` transactions behind it."},
+    "mysql-slow-log": {"verdict": "supports", "note": "The `UPDATE`s that eventually ran are logged as slow, though their `Rows_examined` is tiny: time spent waiting on a lock, not scanning."},
+    "wp-autoload": {"verdict": "noise", "note": "Normal size."},
+    "wp-plugins": {"verdict": "supports", "note": "`lab-view-counter` writes on every post view; that is why posts are the first victims."},
+    "docker-stats": {"verdict": "rules-out", "note": "CPU is low. Lock waits do not burn CPU."}
+  },
+  "question": {
+    "prompt": "What is the cause of the 504s?",
+    "options": [
+      {"id": "lock", "text": "A long-running transaction holds row locks the page views need"},
+      {"id": "pool", "text": "The PHP-FPM pool is too small for the traffic"},
+      {"id": "slowquery", "text": "A missing index makes the view counter UPDATE scan the table"},
+      {"id": "deadlock", "text": "InnoDB deadlocks are rolling back the page views"}
+    ],
+    "answer": "lock",
+    "explain": "`INNODB_LOCK_WAITS` shows every waiting `UPDATE` blocked by one old transaction, and the slow log shows few rows examined, so it is waiting, not scanning. Deadlocks would end in seconds with an error. Killing thread {{fix.blocking_thread:int}} cleared the waits, and the snapshot export ran during verification with {{phases.verify.errors_5xx:int}} 5xx."
+  },
+  "runbook": [
+    {"title": "See who waits on whom", "text": "Join the lock waits to the transactions to find the blocker. The blocker is the transaction others wait on, which is not always the oldest one.", "cmd": "SELECT b.trx_mysql_thread_id AS blocker, TIMESTAMPDIFF(SECOND, b.trx_started, NOW()) AS age_s, COUNT(*) AS waiters FROM information_schema.INNODB_LOCK_WAITS w JOIN information_schema.INNODB_TRX b ON b.trx_id = w.blocking_trx_id GROUP BY b.trx_id;"},
+    {"title": "Identify the blocker before killing it", "text": "Check `INNODB_TRX` for its first query and the processlist for its user and host. A blocker that is a migration or a payment job needs a different decision than a report.", "cmd": "SELECT trx_mysql_thread_id, trx_started, trx_rows_locked, trx_query FROM information_schema.INNODB_TRX ORDER BY trx_started;"},
+    {"title": "Mitigate", "text": "Kill the blocking thread. Its transaction rolls back and the waiting `UPDATE`s run.", "cmd": "KILL <blocker thread id>;"},
+    {"title": "Fix the job", "text": "Reports should read a consistent snapshot (`START TRANSACTION READ ONLY` or `WITH CONSISTENT SNAPSHOT`) instead of locking rows with `FOR UPDATE`, and keep transactions short."},
+    {"title": "Consider the timeout", "text": "With `innodb_lock_wait_timeout` at 50 s and nginx at 10 s, the database keeps waiting long after the reader is gone. A lower session timeout for web requests makes these fail fast instead of filling the pool."}
+  ]
+}

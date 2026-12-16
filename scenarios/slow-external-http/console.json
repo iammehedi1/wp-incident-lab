@@ -1,0 +1,47 @@
+{
+  "title": "Hung partner API holds PHP workers: 504 Gateway Timeout",
+  "nav": "Hung external API (504)",
+  "symptom": "A plugin calls a partner API on every page view with a 15 s timeout and no cache. The partner accepts connections and stops answering; every page holds a PHP worker until nginx gives up.",
+  "verdict": "Every page view waits on `rates.partner.example.test` inside `wp_remote_get()`. The plugin's 15 s timeout is longer than nginx's 10 s `fastcgi_read_timeout`, so the site answers 504 while all {{phases.incident.fpm.max_active:int}} workers sit in `curl_exec()`.",
+  "decisive": "The slowlog: every trace ends in `curl_exec()` called from `lab-partner-rates`.",
+  "story": [
+    "The bakery shows exchange rates for its export customers. A small plugin fetches them from a partner API in the footer of every page, with `wp_remote_get()`, a 15 s timeout and no cache. On a good day the call takes 80 ms and nobody notices.",
+    "The partner's API starts accepting connections and never answering. Every page now blocks for up to 15 s in cURL. nginx stops waiting after 10 s, so readers get 504 while the PHP worker keeps waiting for the rest of the 15 s. The pool fills, and new requests queue behind them.",
+    "The fix is the plugin's v1.1.0: a 2 s timeout, a 5 minute cache of the last good answer, and a 60 s back-off after a failure, so a hung partner costs one slow request a minute instead of every request. The partner stayed hung during verification, which had {{phases.verify.errors_5xx:int}} 5xx."
+  ],
+  "diagnose_intro": "The whole site is returning 504s although traffic has not changed. Pick the checks you would run, then name the cause.",
+  "checks": {
+    "http-probe": {"verdict": "supports", "note": "The home page runs into the 10 s timeout. A page that does no heavy work of its own is waiting on something."},
+    "nginx-error-log": {"verdict": "supports", "note": "`upstream timed out ... while reading response header`: FPM accepted the request and did not answer in 10 s. That says PHP is waiting, not on what."},
+    "nginx-access-status": {"verdict": "supports", "note": "Home and post both fail. Whatever is slow runs on every page."},
+    "fpm-status": {"verdict": "supports", "note": "Every worker is busy and requests queue. On its own this looks like the pool is too small, which is the tempting wrong fix: more workers would wait on the partner too."},
+    "fpm-log": {"verdict": "supports", "note": "`executing too slow` warnings for ordinary page URLs, and `server reached pm.max_children`."},
+    "fpm-slowlog": {"verdict": "decisive", "note": "Each trace ends in `curl_exec()` under `wp_remote_get()`, called from `wp-content/plugins/lab-partner-rates/`. The workers are waiting on an outbound HTTP call. The analyzer attributed {{slowlog.plugins.lab-partner-rates:int}} traces to this plugin."},
+    "fpm-access-top": {"verdict": "supports", "note": "PHP durations sit at the plugin's 15 s timeout, longer than nginx's 10 s, so nginx has already answered 504 by the time PHP finishes."},
+    "mysql-processlist": {"verdict": "rules-out", "note": "The database is idle."},
+    "innodb-lock-waits": {"verdict": "rules-out", "note": "No lock waits."},
+    "innodb-status": {"verdict": "rules-out", "note": "No long transactions."},
+    "mysql-slow-log": {"verdict": "rules-out", "note": "Nothing slow in MariaDB."},
+    "wp-autoload": {"verdict": "noise", "note": "Normal size."},
+    "wp-plugins": {"verdict": "supports", "note": "`lab-partner-rates` is active: the plugin the slowlog names."},
+    "docker-stats": {"verdict": "rules-out", "note": "CPU is low everywhere. Waiting on a socket costs a worker, not CPU."}
+  },
+  "question": {
+    "prompt": "What is holding the PHP workers?",
+    "options": [
+      {"id": "partner", "text": "A plugin's outbound HTTP call to an API that has stopped answering"},
+      {"id": "pool", "text": "The pool is too small for the traffic"},
+      {"id": "db", "text": "A slow database query"},
+      {"id": "dns", "text": "nginx cannot reach PHP-FPM"}
+    ],
+    "answer": "partner",
+    "explain": "The slowlog shows every busy worker in `curl_exec()` called from `lab-partner-rates`, the database is idle and traffic did not change. Adding workers would only add more waiters. Shipping a 2 s timeout with a cache and back-off took 5xx from {{phases.incident.errors_5xx:int}} to {{phases.verify.errors_5xx:int}} while the partner was still hung."
+  },
+  "runbook": [
+    {"title": "Read the slowlog before touching the pool", "text": "A saturated pool has a cause. The slowlog names the function every worker is stuck in and the plugin file that called it.", "cmd": "grep -A12 'pool www' /var/log/php-fpm/www-slow.log | grep -E 'curl_exec|wp-content/plugins' | sort | uniq -c | sort -rn | head"},
+    {"title": "Confirm the remote side", "text": "Time a request to the API from the PHP container. A connect that succeeds and then hangs points at the far side, not at DNS or the network.", "cmd": "curl -sS -o /dev/null -m 5 -w 'connect=%{time_connect} total=%{time_total}\\n' http://rates.partner.example.test/rates"},
+    {"title": "Stop the bleeding", "text": "Deactivate the plugin or shorten its timeout. Any outbound call made during page rendering needs a timeout well under `fastcgi_read_timeout`.", "cmd": "wp plugin deactivate lab-partner-rates"},
+    {"title": "Fix the pattern", "text": "Cache the last good answer, use a short timeout and back off after a failure. Better still, fetch outside the request path with cron. The lab's v1.1.0 does the first three."},
+    {"title": "Verify while the partner is still down", "text": "The test that matters is the same load with the dependency still failing. Verification: {{phases.verify.errors_5xx:int}} 5xx, p95 {{phases.verify.p95_ms:ms}}."}
+  ]
+}

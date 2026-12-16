@@ -1,0 +1,47 @@
+{
+  "title": "PHP-FPM pool saturation: 504 Gateway Timeout",
+  "nav": "Pool saturation (504)",
+  "symptom": "Traffic rises, one in three requests is a slow uncached search, and a 3-worker PHP-FPM pool cannot keep up: nginx answers 504 after 10 s.",
+  "verdict": "The pool is too small for the load: {{phases.incident.php.workers_needed:num}} workers' worth of PHP time arrives per second and only {{fix.max_children_before:int}} exist. Requests wait in the FPM listen queue (peak {{phases.incident.fpm.max_listen_queue:int}}) until nginx's 10 s `fastcgi_read_timeout` fires.",
+  "decisive": "FPM status: all workers active and a listen queue of {{phases.incident.fpm.max_listen_queue:int}}, next to `upstream timed out` in the nginx error log.",
+  "story": [
+    "A bakery's WordPress site runs with `pm.max_children = {{fix.max_children_before:int}}`. Search is not cached and takes about 2 s of PHP time. At the baseline of 3 req/s that is fine: one worker is busy on average.",
+    "A newsletter goes out. Traffic rises to 8 req/s and a third of it is search. The work arriving per second now needs {{phases.incident.php.workers_needed:num}} workers. Every request, including the cheap home page, waits in the same queue, so the home page times out too.",
+    "The fix sizes the pool from measured memory: the largest worker peaked at {{fix.worker_peak_rss_kb:mb}}, the lab's memory budget for PHP is {{fix.memory_budget_mb:int}} MB, so `pm.max_children` goes from {{fix.max_children_before:int}} to {{fix.max_children_after:int}}. The same 8 req/s then ran with {{phases.verify.errors_5xx:int}} errors."
+  ],
+  "diagnose_intro": "The site is returning 504s. Pick the checks you would run, in the order you would run them, then name the cause.",
+  "checks": {
+    "http-probe": {"verdict": "supports", "note": "The home page, which normally takes milliseconds, either takes several seconds or fails with 504 after 10 s. A cheap page being slow points at waiting, not at the page itself."},
+    "nginx-error-log": {"verdict": "decisive", "note": "`upstream timed out ... while reading response header from upstream`: nginx reached PHP-FPM and waited the full `fastcgi_read_timeout` for a first byte. Not `connect() failed` or `Connection refused`, so FPM is up but not answering in time."},
+    "nginx-access-status": {"verdict": "supports", "note": "504s are spread over every URI, not only search. When one slow URI makes every URI fail, the shared resource is the worker pool."},
+    "fpm-status": {"verdict": "decisive", "note": "`active processes` equals `total processes`, `idle processes` is 0 and `listen queue` is far above zero. `max children reached` counts how often FPM wanted another worker and was not allowed one. This is saturation."},
+    "fpm-log": {"verdict": "supports", "note": "`server reached pm.max_children setting` is logged once when the cap is first hit. The slowlog warnings show which script was running long."},
+    "fpm-slowlog": {"verdict": "supports", "note": "Each trace ends in `usleep()` inside the lab's slow search endpoint. In a real site this is where you see the slow plugin or query. Here it tells you what fills the workers, not why the home page fails."},
+    "fpm-access-top": {"verdict": "supports", "note": "The slowest PHP requests are all search at about 2 s. Home and post requests finish in milliseconds once they get a worker; their long response times in nginx are queue time."},
+    "mysql-processlist": {"verdict": "rules-out", "note": "No long-running queries. The database is not what the workers are waiting on."},
+    "innodb-lock-waits": {"verdict": "rules-out", "note": "No lock waits."},
+    "innodb-status": {"verdict": "rules-out", "note": "No active transactions holding locks."},
+    "mysql-slow-log": {"verdict": "rules-out", "note": "Nothing over `long_query_time` (1 s)."},
+    "wp-autoload": {"verdict": "noise", "note": "Autoloaded options are a normal size for a fresh install."},
+    "wp-plugins": {"verdict": "noise", "note": "No extra plugins are active; the slow search comes from a must-use plugin of the lab."},
+    "docker-stats": {"verdict": "rules-out", "note": "CPU is low. The workers are waiting on sleep, not burning CPU, so a bigger CPU would not help; more workers would."}
+  },
+  "question": {
+    "prompt": "What is the cause of the 504s?",
+    "options": [
+      {"id": "pool", "text": "The PHP-FPM pool has too few workers for the slow requests in the mix"},
+      {"id": "db", "text": "A slow or locked database query"},
+      {"id": "fpm-down", "text": "PHP-FPM crashed or is refusing connections"},
+      {"id": "cpu", "text": "The server is out of CPU"}
+    ],
+    "answer": "pool",
+    "explain": "FPM status shows every worker active with a listen queue of {{phases.incident.fpm.max_listen_queue:int}}, nginx logs `upstream timed out` (not `refused`), the database is idle and CPU is low. Raising `pm.max_children` from {{fix.max_children_before:int}} to {{fix.max_children_after:int}}, sized from measured worker memory, took 5xx from {{phases.incident.errors_5xx:int}} to {{phases.verify.errors_5xx:int}} under the same load."
+  },
+  "runbook": [
+    {"title": "Confirm it is waiting, not failing", "text": "Read the nginx error log. `upstream timed out` means FPM accepted the connection and did not answer in time; `connect() failed` would mean FPM is down.", "cmd": "grep -c 'upstream timed out' /var/log/nginx/error.log"},
+    {"title": "Read the pool's own numbers", "text": "On the FPM status page, compare `active processes` with `total processes` and read `listen queue`. All active plus a queue means saturation.", "cmd": "curl -s 'http://127.0.0.1/fpm-status?full' | head -20"},
+    {"title": "Find what holds the workers", "text": "The slowlog shows the PHP stack of every request running longer than `request_slowlog_timeout`. Here it is the uncached search.", "cmd": "tail -n 40 /var/log/php-fpm/www-slow.log"},
+    {"title": "Size the pool from memory, not from a guess", "text": "Take the peak RSS (VmHWM) of a worker that has served real traffic and divide the memory you can give PHP by it. Here: {{fix.memory_budget_mb:int}} MB / {{fix.worker_peak_rss_kb:mb}} gives {{fix.max_children_after:int}}.", "cmd": "for p in $(pgrep -f 'pool www'); do grep VmHWM /proc/$p/status; done | sort -k2 -n | tail -1"},
+    {"title": "Apply and check under the same load", "text": "Set `pm.max_children`, reload FPM and run the same traffic again. The lab's verify phase had {{phases.verify.errors_5xx:int}} 5xx and a p95 of {{phases.verify.p95_ms:ms}}. Caching search would remove the slow requests altogether; that is the next step, not the incident fix.", "cmd": "php-fpm -tt 2>&1 | grep pm.max_children"}
+  ]
+}

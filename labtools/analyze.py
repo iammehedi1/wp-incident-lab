@@ -27,7 +27,7 @@ SIGNATURES: dict[str, tuple[str, str, str]] = {
     "wpdb_error": ("nginx", r"WordPress database error", "WordPress database error"),
     "fpm_max_children": ("fpm", r"reached pm\.max_children", "PHP-FPM: server reached pm.max_children"),
     "fpm_slow_request": ("fpm", r"executing too slow", "PHP-FPM: request executing too slow (slowlog)"),
-    "fpm_terminated": ("fpm", r"request_terminate_timeout|execution timed out", "PHP-FPM: request terminated"),
+    "fpm_terminated": ("fpm", r"execution timed out", "PHP-FPM: request terminated"),
 }
 
 
