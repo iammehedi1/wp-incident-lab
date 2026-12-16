@@ -2,15 +2,20 @@ name: lab
 
 on:
   push:
-    branches: [main]
+    branches: [main, "lab-*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      scenarios:
+        description: "Space-separated scenario names (empty = all)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: lab-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -18,27 +23,44 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Install dev tools
+        run: |
+          python -m pip install -q -r requirements-dev.txt
+          npm ci --no-audit --no-fund
+      - name: Static checks (ruff, mypy --strict, shellcheck, tsc --checkJs, actionlint, php -l)
+        run: make lint
+      - name: Unit, property and golden tests
+        run: make test
       - name: Validate Compose file
         run: docker compose config -q
-      - name: Shell lint and site build test
-        run: make test
 
   lab:
-    # The disposable lab: two full incident cycles on the runner, loopback traffic only.
+    # Every scenario runs in sequence on one disposable runner; traffic stays on loopback and
+    # the Compose network. A scenario that misses its expect.json fails the job.
     needs: lint
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - name: Pull images
-        run: docker compose --profile tools pull --quiet
-      - name: Run lab twice (up, baseline, repro, logs, fix, verify, reset)
-        run: make ci
+        run: docker compose --profile tools --profile partner pull --quiet
+      - name: Run scenarios (up, baseline, trigger, incident + checks, fix, verify, analyze, reset)
+        env:
+          SCENARIOS: ${{ github.event.inputs.scenarios }}
+        run: |
+          # shellcheck disable=SC2086  # word splitting of the scenario list is intended
+          scripts/lab.sh ci $SCENARIOS
       - name: Dump compose state on failure
         if: failure()
         run: |
-          docker compose ps -a || true
-          docker compose logs --no-color --tail 200 || true
+          docker compose --profile tools --profile partner ps -a || true
+          docker compose --profile tools --profile partner logs --no-color --tail 200 || true
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v7
@@ -48,7 +70,8 @@ jobs:
           if-no-files-found: error
 
   pages:
-    # Builds the walkthrough from the evidence this same run produced.
+    # Builds the incident console from the evidence this same run produced, tests it in a real
+    # browser, then deploys. If the lab fails, nothing is published.
     needs: lab
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -61,15 +84,26 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
       - uses: actions/download-artifact@v8
         with:
           name: lab-evidence
           path: evidence
-      - name: Build walkthrough from this run's evidence
+      - name: Build the console from this run's evidence
         run: python3 site/build.py --evidence evidence --out _site --expect-sha "$GITHUB_SHA"
+      - name: Browser test of the built console (Playwright, Chromium)
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          node site/e2e.mjs _site
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+          name: github-pages-${{ github.run_attempt }}
       - id: deploy
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

@@ -1,4 +1,4 @@
-# Disposable incident lab. Run it only on a local machine or a CI runner.
+# Disposable incident lab. Run it only on a throwaway machine or a CI runner.
 # The only published port is bound to loopback (owned range 10100-10199).
 name: wp-incident-lab
 
@@ -12,7 +12,7 @@ x-wp-env: &wp-env
 
 services:
   db:
-    image: mariadb:11.4
+    image: mariadb:11.8
     environment:
       MARIADB_DATABASE: wordpress
       MARIADB_USER: wordpress
@@ -25,33 +25,57 @@ services:
       retries: 45
     volumes:
       - db_data:/var/lib/mysql
+      - ./lab/mariadb/lab.cnf:/etc/mysql/conf.d/zz-lab.cnf:ro
+      - ./lab/mariadb/initdb:/docker-entrypoint-initdb.d:ro
 
   php:
-    image: wordpress:6.8-php8.3-fpm
+    image: wordpress:7.2-php8.4-fpm
     depends_on:
       db:
         condition: service_healthy
+    # PHP-FPM's slowlog reads worker stacks with ptrace.
+    cap_add: [SYS_PTRACE]
     environment:
       <<: *wp-env
-      # 1 = the incident (constrained pool). `make fix` recreates php with the measured value.
-      FPM_MAX_CHILDREN: ${FPM_MAX_CHILDREN:-1}
+      # Each scenario sets its own pool size; the fix step recreates php with a new value.
+      FPM_MAX_CHILDREN: ${FPM_MAX_CHILDREN:-8}
     volumes:
       - wp_data:/var/www/html
+      - lab_logs:/var/log/lab
       - ./lab/php-fpm/zzz-lab-pool.conf:/usr/local/etc/php-fpm.d/zzz-lab-pool.conf:ro
-      - ./lab/wordpress/lab-slow-endpoint.php:/var/www/html/wp-content/mu-plugins/lab-slow-endpoint.php:ro
+      - ./lab/php/zz-lab.ini:/usr/local/etc/php/conf.d/zz-lab.ini:ro
+      - ./lab/wordpress/mu-plugins/lab-slow-endpoint.php:/var/www/html/wp-content/mu-plugins/lab-slow-endpoint.php:ro
 
   nginx:
-    image: nginx:1.27-alpine
+    image: nginx:1.30-alpine
     depends_on:
       - php
+    environment:
+      # Shortened from the 60 s default so incidents surface in seconds.
+      NGINX_FASTCGI_READ_TIMEOUT: ${NGINX_FASTCGI_READ_TIMEOUT:-10s}
     ports:
       - "127.0.0.1:${LAB_PORT:-10180}:80"
     volumes:
       - wp_data:/var/www/html:ro
-      - ./lab/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - lab_logs:/var/log/lab
+      - ./lab/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+
+  # Third-party API used by the slow-external-http scenario. PARTNER_MODE=ok answers in
+  # 80 ms; PARTNER_MODE=hang accepts the connection and never answers.
+  partner-api:
+    image: python:3.14-alpine
+    profiles: ["partner"]
+    command: ["python3", "-u", "/srv/server.py"]
+    environment:
+      PARTNER_MODE: ${PARTNER_MODE:-ok}
+    volumes:
+      - ./lab/partner-api/server.py:/srv/server.py:ro
+    networks:
+      default:
+        aliases: [rates.partner.example.test]
 
   wpcli:
-    image: wordpress:cli-php8.3
+    image: wordpress:cli-2.12-php8.4
     profiles: ["tools"]
     user: "33:33"
     depends_on:
@@ -63,6 +87,15 @@ services:
     volumes:
       - wp_data:/var/www/html
 
+  # Open-model load generator: a fixed arrival rate that does not slow down when the site does.
+  k6:
+    image: grafana/k6:1.8.3
+    profiles: ["tools"]
+    volumes:
+      - ./lab/k6:/scripts:ro
+      - ${K6_OUT:-./.run/k6}:/out
+
 volumes:
   db_data:
   wp_data:
+  lab_logs:

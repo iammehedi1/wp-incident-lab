@@ -1,0 +1,10 @@
+{
+  "name": "wp-incident-lab-console",
+  "private": true,
+  "description": "Type-checking and browser tests for the incident console. The console itself has no runtime dependencies.",
+  "type": "module",
+  "devDependencies": {
+    "playwright": "1.65.2",
+    "typescript": "5.9.3"
+  }
+}

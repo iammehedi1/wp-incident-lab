@@ -1,0 +1,7 @@
+# check: fpm-log
+# where: php
+# command: tail -n 12 /var/log/lab/php-fpm.log
+# at_ms: 1765000016000
+# took_ms: 120
+# ---
+[06-Dec-2025 05:46:52] WARNING: [pool www] server reached pm.max_children setting (3), consider raising it

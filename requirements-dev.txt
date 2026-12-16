@@ -1,0 +1,7 @@
+# Dev and CI only; the lab driver and labtools themselves use the Python standard library.
+pytest==8.4.2
+hypothesis==6.140.2
+ruff==0.13.3
+mypy==1.18.2
+shellcheck-py==0.11.0.1
+actionlint-py==1.7.12.25

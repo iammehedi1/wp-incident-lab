@@ -1,0 +1,374 @@
+{
+ "scenario": "mini",
+ "t0_ms": 1765000000000,
+ "phases": {
+  "baseline": {
+   "start_ms": 1765000000000,
+   "end_ms": 1765000010000,
+   "duration_s": 10.0,
+   "requests": 2,
+   "rate_rps": 0.2,
+   "status": {
+    "200": 2
+   },
+   "errors_5xx": 0,
+   "redirects_3xx": 0,
+   "error_rate": 0.0,
+   "p50_ms": 50.0,
+   "p95_ms": 2100.0,
+   "p99_ms": 2100.0,
+   "max_ms": 2100.0,
+   "in_flight_mean": 0.21,
+   "upstream_header_p95_ms": 2099.0,
+   "by_kind": {
+    "home": {
+     "requests": 1,
+     "rate_rps": 0.1,
+     "status": {
+      "200": 1
+     },
+     "errors_5xx": 0,
+     "redirects_3xx": 0,
+     "error_rate": 0.0,
+     "p50_ms": 50.0,
+     "p95_ms": 50.0,
+     "p99_ms": 50.0,
+     "max_ms": 50.0,
+     "in_flight_mean": 0.01
+    },
+    "search": {
+     "requests": 1,
+     "rate_rps": 0.1,
+     "status": {
+      "200": 1
+     },
+     "errors_5xx": 0,
+     "redirects_3xx": 0,
+     "error_rate": 0.0,
+     "p50_ms": 2100.0,
+     "p95_ms": 2100.0,
+     "p99_ms": 2100.0,
+     "max_ms": 2100.0,
+     "in_flight_mean": 0.21
+    }
+   },
+   "fpm": {
+    "samples": 1,
+    "unreachable_samples": 0,
+    "max_active": 1,
+    "max_total": 3,
+    "max_listen_queue": 0,
+    "max_children_reached": 0
+   },
+   "db": {
+    "samples": 1,
+    "max_lock_waits": 0,
+    "max_queries": 0,
+    "max_oldest_trx_s": 0
+   },
+   "php": {
+    "requests": 2,
+    "peak_mem_kb_p50": 4096,
+    "peak_mem_kb_max": 4096,
+    "duration_ms_p50": 48.5,
+    "duration_ms_p95": 2001.0,
+    "duration_ms_mean": 1024.8,
+    "by_kind": {
+     "home": {
+      "requests": 1,
+      "peak_mem_kb_p50": 4096,
+      "peak_mem_kb_max": 4096,
+      "duration_ms_p50": 48.5,
+      "duration_ms_p95": 48.5,
+      "duration_ms_mean": 48.5
+     },
+     "search": {
+      "requests": 1,
+      "peak_mem_kb_p50": 4096,
+      "peak_mem_kb_max": 4096,
+      "duration_ms_p50": 2001.0,
+      "duration_ms_p95": 2001.0,
+      "duration_ms_mean": 2001.0
+     }
+    },
+    "workers_needed": 0.2
+   }
+  },
+  "incident": {
+   "start_ms": 1765000012000,
+   "end_ms": 1765000022000,
+   "duration_s": 10.0,
+   "requests": 3,
+   "rate_rps": 0.3,
+   "status": {
+    "200": 1,
+    "502": 1,
+    "504": 1
+   },
+   "errors_5xx": 2,
+   "redirects_3xx": 0,
+   "error_rate": 0.6667,
+   "p50_ms": 6500.0,
+   "p95_ms": 10001.0,
+   "p99_ms": 10001.0,
+   "max_ms": 10001.0,
+   "in_flight_mean": 1.65,
+   "upstream_header_p95_ms": 6499.0,
+   "by_kind": {
+    "home": {
+     "requests": 2,
+     "rate_rps": 0.2,
+     "status": {
+      "502": 1,
+      "504": 1
+     },
+     "errors_5xx": 2,
+     "redirects_3xx": 0,
+     "error_rate": 1.0,
+     "p50_ms": 1.0,
+     "p95_ms": 10001.0,
+     "p99_ms": 10001.0,
+     "max_ms": 10001.0,
+     "in_flight_mean": 1.0
+    },
+    "post": {
+     "requests": 1,
+     "rate_rps": 0.1,
+     "status": {
+      "200": 1
+     },
+     "errors_5xx": 0,
+     "redirects_3xx": 0,
+     "error_rate": 0.0,
+     "p50_ms": 6500.0,
+     "p95_ms": 6500.0,
+     "p99_ms": 6500.0,
+     "max_ms": 6500.0,
+     "in_flight_mean": 0.65
+    }
+   },
+   "fpm": {
+    "samples": 2,
+    "unreachable_samples": 0,
+    "max_active": 3,
+    "max_total": 3,
+    "max_listen_queue": 21,
+    "max_children_reached": 1
+   },
+   "db": {
+    "samples": 1,
+    "max_lock_waits": 3,
+    "max_queries": 4,
+    "max_oldest_trx_s": 4
+   },
+   "php": {
+    "requests": 1,
+    "peak_mem_kb_p50": 6144,
+    "peak_mem_kb_max": 6144,
+    "duration_ms_p50": 40.0,
+    "duration_ms_p95": 40.0,
+    "duration_ms_mean": 40.0,
+    "by_kind": {
+     "post": {
+      "requests": 1,
+      "peak_mem_kb_p50": 6144,
+      "peak_mem_kb_max": 6144,
+      "duration_ms_p50": 40.0,
+      "duration_ms_p95": 40.0,
+      "duration_ms_mean": 40.0
+     }
+    },
+    "workers_needed": 0.01
+   },
+   "k6": {
+    "requests": 3,
+    "failed_rate": 0.6667,
+    "p50_ms": 6500.0,
+    "p95_ms": 9651.0,
+    "dropped_iterations": 0,
+    "max_vus": 40
+   }
+  },
+  "verify": {
+   "start_ms": 1765000030000,
+   "end_ms": 1765000040000,
+   "duration_s": 10.0,
+   "requests": 1,
+   "rate_rps": 0.1,
+   "status": {
+    "200": 1
+   },
+   "errors_5xx": 0,
+   "redirects_3xx": 0,
+   "error_rate": 0.0,
+   "p50_ms": 60.0,
+   "p95_ms": 60.0,
+   "p99_ms": 60.0,
+   "max_ms": 60.0,
+   "in_flight_mean": 0.01,
+   "upstream_header_p95_ms": 59.0,
+   "by_kind": {
+    "home": {
+     "requests": 1,
+     "rate_rps": 0.1,
+     "status": {
+      "200": 1
+     },
+     "errors_5xx": 0,
+     "redirects_3xx": 0,
+     "error_rate": 0.0,
+     "p50_ms": 60.0,
+     "p95_ms": 60.0,
+     "p99_ms": 60.0,
+     "max_ms": 60.0,
+     "in_flight_mean": 0.01
+    }
+   },
+   "fpm": {
+    "samples": 1,
+    "unreachable_samples": 0,
+    "max_active": 1,
+    "max_total": 10,
+    "max_listen_queue": 0,
+    "max_children_reached": 0
+   },
+   "db": {
+    "samples": 1,
+    "max_lock_waits": 0,
+    "max_queries": 1,
+    "max_oldest_trx_s": 0
+   },
+   "php": {
+    "requests": 1,
+    "peak_mem_kb_p50": 4096,
+    "peak_mem_kb_max": 4096,
+    "duration_ms_p50": 52.0,
+    "duration_ms_p95": 52.0,
+    "duration_ms_mean": 52.0,
+    "by_kind": {
+     "home": {
+      "requests": 1,
+      "peak_mem_kb_p50": 4096,
+      "peak_mem_kb_max": 4096,
+      "duration_ms_p50": 52.0,
+      "duration_ms_p95": 52.0,
+      "duration_ms_mean": 52.0
+     }
+    },
+    "workers_needed": 0.01
+   }
+  }
+ },
+ "signatures": {
+  "nginx_upstream_timeout": {
+   "label": "nginx: upstream timed out",
+   "source": "nginx",
+   "count": 1,
+   "first_ms": 1765000015000,
+   "last_ms": 1765000015000,
+   "first_line": "2025/12/06 05:46:55 [error] 30#30: *41 upstream timed out (110: Operation timed out) while reading response header from upstream, client: 192.0.2.10, server: _, request: \"GET / HTTP/1.1\", upstream: \"fastcgi://198.51.100.3:9000\", host: \"nginx\"",
+   "by_phase": {
+    "incident": 1
+   }
+  },
+  "php_memory_exhausted": {
+   "label": "PHP Fatal: allowed memory size exhausted",
+   "source": "nginx",
+   "count": 1,
+   "first_ms": 1765000017000,
+   "last_ms": 1765000017000,
+   "first_line": "2025/12/06 05:46:57 [error] 30#30: *45 FastCGI sent in stderr: \"PHP message: PHP Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes) in /var/www/html/wp-includes/class-wpdb.php on line 2348\" while reading response header from upstream, client: 192.0.2.10, server: _, request: \"GET /?lab-feed=1 HTTP/1.1\", upstream: \"fastcgi://198.51.100.3:9000\", host: \"nginx\"\na continuation line without a timestamp",
+   "by_phase": {
+    "incident": 1
+   }
+  },
+  "php_fatal": {
+   "label": "PHP Fatal error (via FastCGI stderr)",
+   "source": "nginx",
+   "count": 1,
+   "first_ms": 1765000017000,
+   "last_ms": 1765000017000,
+   "first_line": "2025/12/06 05:46:57 [error] 30#30: *45 FastCGI sent in stderr: \"PHP message: PHP Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes) in /var/www/html/wp-includes/class-wpdb.php on line 2348\" while reading response header from upstream, client: 192.0.2.10, server: _, request: \"GET /?lab-feed=1 HTTP/1.1\", upstream: \"fastcgi://198.51.100.3:9000\", host: \"nginx\"\na continuation line without a timestamp",
+   "by_phase": {
+    "incident": 1
+   }
+  },
+  "fpm_max_children": {
+   "label": "PHP-FPM: server reached pm.max_children",
+   "source": "fpm",
+   "count": 1,
+   "first_ms": 1765000012000,
+   "last_ms": 1765000012000,
+   "first_line": "[06-Dec-2025 05:46:52] WARNING: [pool www] server reached pm.max_children setting (3), consider raising it",
+   "by_phase": {
+    "incident": 1
+   }
+  },
+  "fpm_slow_request": {
+   "label": "PHP-FPM: request executing too slow (slowlog)",
+   "source": "fpm",
+   "count": 1,
+   "first_ms": 1765000013000,
+   "last_ms": 1765000013000,
+   "first_line": "[06-Dec-2025 05:46:53] WARNING: [pool www] child 25, script '/var/www/html/index.php' (request: \"GET /index.php?s=rye&lab-slow=2000\") executing too slow (1.012000 sec), logging",
+   "by_phase": {
+    "incident": 1
+   }
+  }
+ },
+ "slowlog": {
+  "traces": 2,
+  "by_phase": {
+   "incident": 2
+  },
+  "top_frames": {
+   "curl_exec": 1,
+   "usleep": 1
+  },
+  "frames": {
+   "request": 1,
+   "wp_remote_get": 1,
+   "curl_exec": 1,
+   "lab_partner_rates_fetch": 1,
+   "usleep": 1,
+   "include_once": 1
+  },
+  "plugins": {
+   "lab-partner-rates": 1,
+   "lab-slow-endpoint": 1
+  },
+  "example": "[06-Dec-2025 05:46:53]  [pool www] pid 25\nscript_filename = /var/www/html/index.php\n[0x00007f5e2a213d00] curl_exec() /var/www/html/wp-includes/Requests/src/Transport/Curl.php:205\n[0x00007f5e2a213c40] request() /var/www/html/wp-includes/Requests/src/Requests.php:469\n[0x00007f5e2a213b80] wp_remote_get() /var/www/html/wp-content/plugins/lab-partner-rates/lab-partner-rates.php:15\n[0x00007f5e2a213ac0] lab_partner_rates_fetch() /var/www/html/wp-content/plugins/lab-partner-rates/lab-partner-rates.php:27"
+ },
+ "fix": {
+  "worker_peak_rss_kb": 52000,
+  "max_children_before": 3,
+  "max_children_after": 10
+ },
+ "events": [
+  {
+   "ts_ms": 1765000011000,
+   "kind": "trigger",
+   "detail": "traffic rises"
+  },
+  {
+   "ts_ms": 1765000025000,
+   "kind": "fix",
+   "detail": "pm.max_children 3 -> 10"
+  }
+ ],
+ "versions": {
+  "nginx": "nginx/1.30.0",
+  "php": "8.4.0"
+ },
+ "checks": [
+  "fpm-log"
+ ],
+ "malformed_lines": {
+  "logs/nginx-access.jsonl": 1,
+  "logs/nginx-error.log": 1,
+  "logs/php-fpm.log": 2,
+  "logs/php-fpm-slow.log": 1,
+  "logs/php-fpm-access.log": 1,
+  "samples-fpm.jsonl": 1
+ }
+}

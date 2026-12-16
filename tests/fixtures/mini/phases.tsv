@@ -1,0 +1,7 @@
+phase	event	ts_ms
+baseline	start	1765000000000
+baseline	end	1765000010000
+incident	start	1765000012000
+incident	end	1765000022000
+verify	start	1765000030000
+verify	end	1765000040000

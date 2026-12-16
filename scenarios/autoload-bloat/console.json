@@ -1,0 +1,48 @@
+{
+  "title": "Autoloaded options bloat: every page slower, nothing failing",
+  "nav": "Autoload bloat (TTFB)",
+  "symptom": "A social feed plugin caches its API responses as autoloaded options. Every request now loads {{fix.autoload_bytes_incident:bmb}} from wp_options before WordPress does anything else.",
+  "verdict": "No errors, no queue, no slow query: every PHP request reads and unserializes {{fix.autoload_bytes_incident:bmb}} of autoloaded options. Median response time goes from {{phases.baseline.p50_ms:ms}} to {{phases.incident.p50_ms:ms}} and PHP peak memory per request from {{phases.baseline.php.peak_mem_kb_p50:mb}} to {{phases.incident.php.peak_mem_kb_p50:mb}}.",
+  "decisive": "Autoloaded options: {{fix.autoload_bytes_incident:bmb}}, almost all in `lab_social_cache_*` rows.",
+  "story": [
+    "The site is healthy: the median request takes {{phases.baseline.p50_ms:ms}} and autoloaded options are {{fix.autoload_bytes_baseline:bmb}}.",
+    "A social feed plugin refreshes its cache and stores each response with `update_option(..., true)`. WordPress loads every autoloaded option on every request with one `SELECT` and keeps them in memory, so {{fix.autoload_bytes_incident:bmb}} now travels from MariaDB to PHP and gets unserialized for every page view.",
+    "Nothing errors. Monitoring that only alerts on 5xx stays green. The cost shows as a higher median, higher PHP memory per request, and more CPU in both containers.",
+    "The fix ships the plugin's v1.1.0, which stores the cache with autoload off, and flips the existing rows with `wp_set_options_autoload()`. Autoloaded options drop to {{fix.autoload_bytes_after_fix:bmb}} and the median returns to {{phases.verify.p50_ms:ms}}."
+  ],
+  "diagnose_intro": "Pages are slower across the whole site but nothing is failing. Pick the checks you would run, then name the cause.",
+  "checks": {
+    "http-probe": {"verdict": "supports", "note": "The home page answers 200, just slower than usual. No timeout, no error: a cost on every request rather than a blocked resource."},
+    "nginx-error-log": {"verdict": "rules-out", "note": "Empty. nginx gets every answer from PHP-FPM in time."},
+    "nginx-access-status": {"verdict": "rules-out", "note": "No 5xx at all. The incident is invisible to error-rate alerts."},
+    "fpm-status": {"verdict": "rules-out", "note": "Listen queue 0 and idle workers available. The pool is not the bottleneck; each request is simply heavier."},
+    "fpm-log": {"verdict": "noise", "note": "Only start-up notices."},
+    "fpm-slowlog": {"verdict": "rules-out", "note": "Empty: no single request runs past 1 s. The slowdown is spread over every request, which a slowlog cannot show."},
+    "fpm-access-top": {"verdict": "supports", "note": "Every request now peaks at about {{phases.incident.php.peak_mem_kb_p50:mb}} of PHP memory, up from {{phases.baseline.php.peak_mem_kb_p50:mb}} at baseline, even for the home page. Something loaded on every request got big."},
+    "mysql-processlist": {"verdict": "rules-out", "note": "No long-running queries. The autoload `SELECT` is fast; the cost is moving and unserializing the result."},
+    "innodb-lock-waits": {"verdict": "rules-out", "note": "No lock waits."},
+    "innodb-status": {"verdict": "noise", "note": "No transactions of interest."},
+    "mysql-slow-log": {"verdict": "rules-out", "note": "Nothing over 1 s."},
+    "wp-autoload": {"verdict": "decisive", "note": "{{fix.autoload_bytes_incident:bmb}} of autoloaded options, and the largest rows are all `lab_social_cache_*` at about 400 KB each. WordPress loads this on every request."},
+    "wp-plugins": {"verdict": "supports", "note": "`lab-social-feed` is active. The option names match its prefix."},
+    "docker-stats": {"verdict": "supports", "note": "PHP and MariaDB both use more CPU than the request rate explains: one copies the options out, the other unserializes them."}
+  },
+  "question": {
+    "prompt": "Why is every page slower?",
+    "options": [
+      {"id": "autoload", "text": "A plugin stores large cache entries as autoloaded options, loaded on every request"},
+      {"id": "pool", "text": "The PHP-FPM pool is saturated"},
+      {"id": "query", "text": "A slow database query on the home page"},
+      {"id": "memory", "text": "PHP is running out of memory"}
+    ],
+    "answer": "autoload",
+    "explain": "Autoloaded options grew from {{fix.autoload_bytes_baseline:bmb}} to {{fix.autoload_bytes_incident:bmb}}, all in the feed plugin's rows. FPM has idle workers, there is no slow query and no fatal error. Turning autoload off for those rows brought the median back from {{phases.incident.p50_ms:ms}} to {{phases.verify.p50_ms:ms}}."
+  },
+  "runbook": [
+    {"title": "Measure autoloaded options", "text": "WordPress loads every row with autoload on (`yes`, `on`, `auto` or `auto-on`) on every request. A few hundred KB is common; megabytes is a problem.", "cmd": "wp db query \"SELECT ROUND(SUM(LENGTH(option_value))/1024) AS kb FROM wp_options WHERE autoload IN ('yes','on','auto','auto-on')\""},
+    {"title": "Find the biggest rows", "text": "Sort autoloaded options by size. The prefix usually names the plugin.", "cmd": "wp db query \"SELECT option_name, LENGTH(option_value) AS bytes FROM wp_options WHERE autoload IN ('yes','on','auto','auto-on') ORDER BY bytes DESC LIMIT 10\""},
+    {"title": "Stop the plugin from adding more", "text": "Update or patch the plugin so it saves with autoload off, or moves the data to a transient or its own table. Flipping the rows alone does not last if the plugin writes them back."},
+    {"title": "Flip the existing rows", "text": "WordPress 6.4 and later has `wp_set_options_autoload()`. It updates the rows and clears the `alloptions` cache in one call.", "cmd": "wp eval 'wp_set_options_autoload( lab_social_feed_option_names(), false );'"},
+    {"title": "Verify under the same load", "text": "Autoloaded options back to {{fix.autoload_bytes_after_fix:bmb}}; median {{phases.verify.p50_ms:ms}} and PHP memory per request {{phases.verify.php.peak_mem_kb_p50:mb}} under the same traffic."}
+  ]
+}

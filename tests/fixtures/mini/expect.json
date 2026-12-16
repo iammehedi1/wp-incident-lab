@@ -1,0 +1,5 @@
+[
+  {"metric": "phases.incident.status.504", "op": ">=", "value": 1, "default": 0, "why": "504 under load"},
+  {"metric": "phases.verify.p95_ms", "op": "<", "ref": "phases.incident.p95_ms", "factor": 0.5, "why": "p95 halves"},
+  {"metric": "phases.verify.status.504", "op": ">=", "value": 1, "default": 0, "why": "deliberately failing expectation"}
+]

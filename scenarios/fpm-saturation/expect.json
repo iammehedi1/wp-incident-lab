@@ -1,0 +1,60 @@
+[
+ {
+  "metric": "phases.baseline.redirects_3xx",
+  "op": "==",
+  "value": 0,
+  "why": "load reaches WordPress pages, not a canonical redirect"
+ },
+ {
+  "metric": "phases.baseline.error_rate",
+  "op": "==",
+  "value": 0,
+  "why": "baseline is healthy"
+ },
+ {
+  "metric": "phases.incident.status.504",
+  "op": ">=",
+  "value": 1,
+  "default": 0,
+  "why": "nginx answers 504 under the incident load"
+ },
+ {
+  "metric": "phases.incident.fpm.max_listen_queue",
+  "op": ">=",
+  "value": 1,
+  "why": "requests queue for a free PHP-FPM worker"
+ },
+ {
+  "metric": "signatures.nginx_upstream_timeout.count",
+  "op": ">=",
+  "value": 1,
+  "default": 0,
+  "why": "nginx logs upstream timed out"
+ },
+ {
+  "metric": "signatures.fpm_max_children.count",
+  "op": ">=",
+  "value": 1,
+  "default": 0,
+  "why": "PHP-FPM logs that it reached pm.max_children"
+ },
+ {
+  "metric": "phases.verify.error_rate",
+  "op": "==",
+  "value": 0,
+  "why": "no errors under the same load after the fix"
+ },
+ {
+  "metric": "phases.verify.fpm.max_listen_queue",
+  "op": "==",
+  "value": 0,
+  "why": "no queue after the fix"
+ },
+ {
+  "metric": "phases.verify.p95_ms",
+  "op": "<",
+  "ref": "phases.incident.p95_ms",
+  "factor": 0.5,
+  "why": "p95 at least halves"
+ }
+]

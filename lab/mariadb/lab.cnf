@@ -1,0 +1,7 @@
+[mariadb]
+# Slow query log as a table, so the lab can query lock_time and rows_examined directly.
+slow_query_log = 1
+log_output = TABLE
+long_query_time = 1
+# Stated explicitly: the MariaDB default, and the reason a blocked UPDATE can hold a PHP worker for 50 s.
+innodb_lock_wait_timeout = 50
