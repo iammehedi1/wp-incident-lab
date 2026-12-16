@@ -22,7 +22,7 @@ ALL_SCENARIOS=(fpm-saturation slow-external-http innodb-lock-wait php-memory-exh
 
 export COMPOSE_PROFILES="${COMPOSE_PROFILES:-}"
 dc() { docker compose "$@"; }
-wp() { dc run --rm -T wpcli wp "$@"; }
+wp() { dc --progress quiet run --rm -T wpcli wp "$@"; }
 # SQL as the WordPress user; the password stays inside the db container's environment.
 # shellcheck disable=SC2016  # expands inside the container on purpose
 dbq() { dc exec -T db sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" exec mariadb -uwordpress wordpress "$@"' sh "$@"; }
@@ -113,7 +113,7 @@ stop_samplers() { for p in "${SAMPLER_PIDS[@]}"; do kill "$p" 2>/dev/null || tru
 run_load() { # run_load <phase> <rate> <seconds> <mix-json>
   mkdir -p "$E/k6"; chmod 0777 "$E/k6"   # k6 runs as an unprivileged user
   mark "$1" start
-  K6_OUT="$PWD/$E/k6" dc run --rm -T -e PHASE="$1" -e RATE="$2" -e DURATION="$3s" -e MIX="$4" \
+  K6_OUT="$PWD/$E/k6" dc --progress quiet run --rm -T -e PHASE="$1" -e RATE="$2" -e DURATION="$3s" -e MIX="$4" -e SITE_HOST="127.0.0.1:${PORT}" \
     k6 run --quiet --no-color /scripts/load.js
   mark "$1" end
 }
@@ -127,7 +127,8 @@ check() { # check <id> <where> <command as shown> -- <command to run...>
   out="$("$@" 2>&1)" || true
   { printf '# check: %s\n# where: %s\n# command: %s\n# at_ms: %s\n# took_ms: %s\n# ---\n' \
       "$id" "$where" "$shown" "$t0" "$(( $(now_ms) - t0 ))"
-    printf '%s\n' "$out"; } > "$E/checks/$id.txt"
+    if [ -n "$out" ]; then printf '%s\n' "$out"; else printf '(no output: the command returned nothing, for SQL an empty set)\n'; fi
+  } > "$E/checks/$id.txt"
 }
 in_nginx() { dc exec -T nginx sh -c "$1"; }
 in_php() { dc exec -T php sh -c "$1"; }
@@ -151,6 +152,11 @@ ORDER BY waiting_s DESC LIMIT 10"
 autoload_sql="SELECT option_name, LENGTH(option_value) AS bytes FROM wp_options
 WHERE autoload IN ('yes','on','auto-on','auto') ORDER BY bytes DESC LIMIT 6"
 
+slowlog_tail() { # whole traces only: a plain tail starts in the middle of one
+  local f=/var/log/lab/php-fpm-slow.log
+  if ! dc exec -T php test -s "$f"; then echo "(slowlog is empty: no request has run longer than 1 s)"; return; fi
+  dc exec -T php cat "$f" | awk '/^\[.*\]  \[pool /{n++} n{a[n]=a[n] $0 "\n"} END{for(i=(n>2?n-2:1);i<=n;i++) printf "%s\n", a[i]}'
+}
 innodb_transactions() { dbq -e 'SHOW ENGINE INNODB STATUS\G' | sed -n '/^TRANSACTIONS/,/^FILE I\/O/p' | head -50; }
 autoload_report() {
   printf 'autoloaded bytes: '; wp option list --autoload=on --format=total_bytes
@@ -167,8 +173,7 @@ run_checks() {
     in_nginx 'echo "status counts (last 300 requests):"; tail -n 300 /var/log/lab/nginx-access.jsonl | grep -o "\"status\":[0-9]*" | sort | uniq -c | sort -rn; echo "5xx by URI:"; tail -n 300 /var/log/lab/nginx-access.jsonl | grep "\"status\":5" | grep -o "\"uri\":\"[^\"]*\"" | sort | uniq -c | sort -rn | head -5'
   check fpm-status host "curl $BASE/fpm-status ; curl '$BASE/fpm-status?full'" -- fpm_status
   check fpm-log php "tail -n 12 /var/log/lab/php-fpm.log" -- in_php 'tail -n 12 /var/log/lab/php-fpm.log'
-  check fpm-slowlog php "tail -n 40 /var/log/lab/php-fpm-slow.log" -- \
-    in_php 'if [ -s /var/log/lab/php-fpm-slow.log ]; then tail -n 40 /var/log/lab/php-fpm-slow.log; else echo "(slowlog is empty: no request has run longer than 1 s)"; fi'
+  check fpm-slowlog php "the last 3 complete traces in /var/log/lab/php-fpm-slow.log" -- slowlog_tail
   check fpm-access-top php "slowest and largest of the last 300 PHP requests (FPM access log)" -- \
     in_php 'echo "by duration (ms):"; tail -n 300 /var/log/lab/php-fpm-access.log | sort -k5 -n -r | head -5; echo "by peak memory (KB):"; tail -n 300 /var/log/lab/php-fpm-access.log | sort -k6 -n -r | head -5'
   check mysql-processlist db "SELECT ... FROM information_schema.PROCESSLIST WHERE COMMAND <> 'Sleep'" -- \

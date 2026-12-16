@@ -2,7 +2,9 @@
 // site slows down, like real visitors. The request mix is deterministic (round-robin by
 // weight), so two runs of the same phase send the same sequence of paths.
 //
-// Env: PHASE, RATE (req/s), DURATION (e.g. 30s), MIX (JSON [{"path","kind","weight"}]), BASE_URL.
+// Env: PHASE, RATE (req/s), DURATION (e.g. 30s), MIX (JSON [{"path","kind","weight"}]), BASE_URL,
+// SITE_HOST (the Host header WordPress expects; without it WordPress answers every request with a
+// canonical 301 to its own URL before any plugin runs).
 import http from 'k6/http';
 import exec from 'k6/execution';
 
@@ -10,6 +12,7 @@ const PHASE = __ENV.PHASE || 'unknown';
 const RATE = Number(__ENV.RATE || 5);
 const DURATION = __ENV.DURATION || '30s';
 const BASE_URL = __ENV.BASE_URL || 'http://nginx';
+const SITE_HOST = __ENV.SITE_HOST || '';
 const MIX = JSON.parse(__ENV.MIX || '[{"path":"/","kind":"home","weight":1}]');
 
 const SLOTS = [];
@@ -33,7 +36,8 @@ export const options = {
 export default function () {
   const slot = SLOTS[exec.scenario.iterationInTest % SLOTS.length];
   http.get(BASE_URL + slot.path, {
-    headers: { 'X-Lab-Phase': PHASE, 'X-Lab-Kind': slot.kind },
+    headers: Object.assign({ 'X-Lab-Phase': PHASE, 'X-Lab-Kind': slot.kind }, SITE_HOST ? { Host: SITE_HOST } : {}),
+    redirects: 0, // a redirect is a finding, not something to follow
     tags: { kind: slot.kind },
     timeout: '30s',
   });

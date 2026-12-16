@@ -144,6 +144,7 @@ def _request_stats(rows: Sequence[p.Access], duration_s: float) -> dict[str, Any
         "rate_rps": round(len(rows) / duration_s, 2) if duration_s else None,
         "status": dict(sorted(status.items())),
         "errors_5xx": errors,
+        "redirects_3xx": sum(1 for r in rows if 300 <= r.status < 400),
         "error_rate": round(errors / len(rows), 4) if rows else 0.0,
         "p50_ms": _ms(percentile(times, 50)),
         "p95_ms": _ms(percentile(times, 95)),

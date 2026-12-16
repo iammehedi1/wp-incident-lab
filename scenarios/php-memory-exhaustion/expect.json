@@ -1,7 +1,41 @@
 [
-  {"metric": "phases.baseline.error_rate", "op": "==", "value": 0, "why": "the feed works at 300 products"},
-  {"metric": "phases.incident.by_kind.feed.status.500", "op": ">=", "value": 1, "default": 0, "why": "feed requests fail with 500 after the import"},
-  {"metric": "signatures.php_memory_exhausted.count", "op": ">=", "value": 1, "default": 0, "why": "nginx logs the PHP fatal 'Allowed memory size ... exhausted'"},
-  {"metric": "phases.verify.error_rate", "op": "==", "value": 0, "why": "no errors with the streaming feed and the same catalogue"},
-  {"metric": "phases.verify.php.by_kind.feed.peak_mem_kb_max", "op": "<", "ref": "phases.incident.php.by_kind.feed.peak_mem_kb_max", "factor": 0.5, "why": "feed peak memory at least halves"}
+ {
+  "metric": "phases.baseline.redirects_3xx",
+  "op": "==",
+  "value": 0,
+  "why": "load reaches WordPress pages, not a canonical redirect"
+ },
+ {
+  "metric": "phases.baseline.error_rate",
+  "op": "==",
+  "value": 0,
+  "why": "the feed works at 300 products"
+ },
+ {
+  "metric": "phases.incident.by_kind.feed.status.500",
+  "op": ">=",
+  "value": 1,
+  "default": 0,
+  "why": "feed requests fail with 500 after the import"
+ },
+ {
+  "metric": "signatures.php_memory_exhausted.count",
+  "op": ">=",
+  "value": 1,
+  "default": 0,
+  "why": "nginx logs the PHP fatal 'Allowed memory size ... exhausted'"
+ },
+ {
+  "metric": "phases.verify.error_rate",
+  "op": "==",
+  "value": 0,
+  "why": "no errors with the streaming feed and the same catalogue"
+ },
+ {
+  "metric": "phases.verify.php.by_kind.feed.peak_mem_kb_max",
+  "op": "<",
+  "ref": "phases.incident.php.by_kind.feed.peak_mem_kb_max",
+  "factor": 0.5,
+  "why": "feed peak memory at least halves"
+ }
 ]
