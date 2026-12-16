@@ -1,0 +1,6 @@
+{"ts_ms":1765000005000,"fpm":{"pool":"www","listen queue":0,"idle processes":2,"active processes":1,"total processes":3,"max children reached":0}}
+{"ts_ms":1765000015000,"fpm":{"pool":"www","listen queue":17,"idle processes":0,"active processes":3,"total processes":3,"max children reached":1}}
+{"ts_ms":1765000016000,"fpm":{"pool":"www","listen queue":21,"idle processes":0,"active processes":3,"total processes":3,"max children reached":2}}
+{"ts_ms":1765000026000,"fpm":null}
+{"ts_ms":1765000035000,"fpm":{"pool":"www","listen queue":0,"idle processes":9,"active processes":1,"total processes":10,"max children reached":0}}
+{not json

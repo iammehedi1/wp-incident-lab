@@ -1,0 +1,8 @@
+[
+  {"metric": "phases.baseline.error_rate", "op": "==", "value": 0, "why": "baseline is healthy"},
+  {"metric": "phases.incident.status.504", "op": ">=", "value": 1, "default": 0, "why": "nginx answers 504 while the partner hangs"},
+  {"metric": "slowlog.frames.curl_exec", "op": ">=", "value": 1, "default": 0, "why": "slowlog traces show workers waiting in curl_exec"},
+  {"metric": "slowlog.plugins.lab-partner-rates", "op": ">=", "value": 1, "default": 0, "why": "slowlog traces point at the plugin"},
+  {"metric": "phases.verify.error_rate", "op": "==", "value": 0, "why": "no errors with the fixed plugin while the partner is still hung"},
+  {"metric": "phases.verify.p95_ms", "op": "<", "ref": "phases.incident.p95_ms", "factor": 0.5, "why": "p95 at least halves"}
+]

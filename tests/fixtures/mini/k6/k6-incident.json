@@ -1,0 +1,1 @@
+{"metrics":{"http_reqs":{"values":{"count":3}},"http_req_failed":{"values":{"rate":0.6667}},"http_req_duration":{"values":{"med":6500.0,"p(95)":9651.0}},"vus_max":{"values":{"max":40}}}}

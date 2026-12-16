@@ -1,0 +1,9 @@
+[
+  {"metric": "phases.baseline.error_rate", "op": "==", "value": 0, "why": "baseline is healthy"},
+  {"metric": "fix.autoload_bytes_incident", "op": ">", "ref": "fix.autoload_bytes_baseline", "factor": 10, "why": "autoloaded options grow more than tenfold"},
+  {"metric": "phases.incident.p50_ms", "op": ">", "ref": "phases.baseline.p50_ms", "factor": 1.5, "why": "median response time rises by half or more"},
+  {"metric": "phases.incident.php.peak_mem_kb_p50", "op": ">", "ref": "phases.baseline.php.peak_mem_kb_p50", "factor": 2, "why": "memory per request at least doubles"},
+  {"metric": "phases.verify.p50_ms", "op": "<", "ref": "phases.incident.p50_ms", "factor": 0.75, "why": "median response time drops after the fix"},
+  {"metric": "phases.verify.php.peak_mem_kb_p50", "op": "<", "ref": "phases.incident.php.peak_mem_kb_p50", "factor": 0.5, "why": "memory per request drops after the fix"},
+  {"metric": "fix.autoload_bytes_after_fix", "op": "<", "ref": "fix.autoload_bytes_incident", "factor": 0.1, "why": "autoloaded bytes drop back"}
+]

@@ -1,0 +1,5 @@
+[06-Dec-2025 05:46:40] NOTICE: fpm is running, pid 1
+[06-Dec-2025 05:46:52] WARNING: [pool www] server reached pm.max_children setting (3), consider raising it
+[06-Dec-2025 05:46:53] WARNING: [pool www] child 25, script '/var/www/html/index.php' (request: "GET /index.php?s=rye&lab-slow=2000") executing too slow (1.012000 sec), logging
+garbage
+[06-Foo-2025 05:46:53] NOTICE: bad month

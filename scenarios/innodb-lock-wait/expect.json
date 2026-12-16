@@ -1,0 +1,9 @@
+[
+  {"metric": "phases.baseline.error_rate", "op": "==", "value": 0, "why": "baseline is healthy"},
+  {"metric": "phases.incident.status.504", "op": ">=", "value": 1, "default": 0, "why": "the pool fills with blocked workers and nginx answers 504"},
+  {"metric": "phases.incident.by_kind.home.status.504", "op": ">=", "value": 1, "default": 0, "why": "pages that never touch the locked row fail too"},
+  {"metric": "phases.incident.db.max_lock_waits", "op": ">=", "value": 1, "why": "InnoDB reports transactions in LOCK WAIT"},
+  {"metric": "slowlog.plugins.lab-view-counter", "op": ">=", "value": 1, "default": 0, "why": "slowlog traces point at the view counter"},
+  {"metric": "phases.verify.error_rate", "op": "==", "value": 0, "why": "no errors while export v2 runs"},
+  {"metric": "phases.verify.db.max_lock_waits", "op": "==", "value": 0, "why": "export v2 takes no row locks"}
+]

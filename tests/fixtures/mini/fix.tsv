@@ -1,0 +1,3 @@
+worker_peak_rss_kb	52000
+max_children_before	3
+max_children_after	10

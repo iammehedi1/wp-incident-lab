@@ -1,23 +1,34 @@
-# WordPress incident lab. Needs Docker with Compose v2. Traffic stays on 127.0.0.1:10180.
+# WordPress incident lab. The scenarios need Docker with Compose v2; lint and test do not.
+# Traffic stays on 127.0.0.1:10180 and the Compose network.
 LAB := scripts/lab.sh
-.PHONY: up baseline repro logs fix verify reset run ci lint test site
+SCENARIOS := fpm-saturation slow-external-http innodb-lock-wait php-memory-exhaustion autoload-bloat
+PHP_FILES := $(wildcard lab/wordpress/mu-plugins/*.php scenarios/*/*.php scenarios/*/plugin/*.php)
+.PHONY: help lint test ci reset site serve $(addprefix scenario-,$(SCENARIOS))
 
-up:       ; $(LAB) up        # start nginx + php-fpm + mariadb and seed WordPress
-baseline: ; $(LAB) baseline  # healthy requests, expect 200
-repro:    ; $(LAB) repro     # bounded burst against the 1-worker pool, expect 504
-logs:     ; $(LAB) logs      # save logs and the decisive nginx/php-fpm lines
-fix:      ; $(LAB) fix       # measure worker memory, raise pm.max_children
-verify:   ; $(LAB) verify    # same burst, expect all 200
-reset:    ; $(LAB) reset     # remove containers and volumes
-run:      ; $(LAB) run       # one full cycle: up baseline repro logs fix verify reset
-ci:       ; $(LAB) ci        # two full cycles plus evidence/meta.json (used by CI)
+help:
+	@echo "make scenario-<name>   one full incident cycle; names: $(SCENARIOS)"
+	@echo "make ci                every scenario plus evidence/meta.json (what CI runs)"
+	@echo "make reset             remove the lab's containers and volumes"
+	@echo "make lint test         static checks and unit tests (no Docker needed)"
+	@echo "make site serve        build the console from ./evidence and serve it on 127.0.0.1:10150"
+
+$(addprefix scenario-,$(SCENARIOS)): scenario-%:
+	$(LAB) run $*
+
+ci:    ; $(LAB) ci
+reset: ; $(LAB) reset
 
 lint:
-	bash -n scripts/*.sh
-	shellcheck scripts/*.sh
-	python3 -m py_compile site/build.py
+	bash -n $(LAB)
+	shellcheck -x $(LAB) scenarios/*/scenario.sh
+	ruff check labtools tests site
+	mypy
+	actionlint
+	for f in $(PHP_FILES); do php -l "$$f" > /dev/null || exit 1; done
+	tsc -p site
 
-test: lint
-	python3 site/test_build.py
+test:
+	pytest -q
 
-site:     ; python3 site/build.py --evidence evidence --out _site
+site:  ; python3 site/build.py --evidence evidence --out _site
+serve: ; python3 -m http.server 10150 --bind 127.0.0.1 -d _site

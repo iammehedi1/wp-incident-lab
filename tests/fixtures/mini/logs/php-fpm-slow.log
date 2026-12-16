@@ -1,0 +1,13 @@
+
+[06-Dec-2025 05:46:53]  [pool www] pid 25
+script_filename = /var/www/html/index.php
+[0x00007f5e2a213d00] curl_exec() /var/www/html/wp-includes/Requests/src/Transport/Curl.php:205
+[0x00007f5e2a213c40] request() /var/www/html/wp-includes/Requests/src/Requests.php:469
+[0x00007f5e2a213b80] wp_remote_get() /var/www/html/wp-content/plugins/lab-partner-rates/lab-partner-rates.php:15
+[0x00007f5e2a213ac0] lab_partner_rates_fetch() /var/www/html/wp-content/plugins/lab-partner-rates/lab-partner-rates.php:27
+
+[06-Dec-2025 05:46:54]  [pool www] pid 26
+script_filename = /var/www/html/index.php
+[0x00007f5e2a213d00] usleep() /var/www/html/wp-content/mu-plugins/lab-slow-endpoint.php:14
+[0x00007f5e2a213c40] include_once() /var/www/html/wp-settings.php:560
+not a frame
