@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-17)
 
 - All five scenarios are in the default `make ci` / `scripts/lab.sh ci` set and publish only when their `expect.json` passes: hung partner API, PHP memory fatal and autoload bloat join PHP-FPM pool saturation and InnoDB row lock wait.
 - PHP `fastcgi.logging` is enabled in the lab's PHP config, so PHP fatals reach nginx's error log as FastCGI stderr (the base image sets it Off) as well as the FPM log.

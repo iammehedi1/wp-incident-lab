@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## v0.3.0 (2026-12-17)
 
 All five scenarios are now part of the default CI run and publish only if their `expect.json` passes. This supersedes the three-scenario caveat in v0.2.0.
 
@@ -20,7 +20,8 @@ All five scenarios are now part of the default CI run and publish only if their 
 
 ### Verification status
 
-- Local Docker is not available, so the five-scenario lab run has not been re-run locally. The next CI run on the commit that adds this section is the first run with all five scenarios; its run URL and Pages result must be filled in from that run.
+- Local Docker is not available, so the five-scenario lab was not run locally.
+- CI run https://github.com/iammehedi1/wp-incident-lab/actions/runs/49891836484 on e78b20c ran all five scenarios and passed every expectation; the lint, lab, pages and deploy jobs all passed, and the Pages site links all five scenarios.
 - Local static and unit checks are reported in the final review; they do not exercise containers, PHP-FPM, or nginx.
 
 ## v0.2.0 (2026-12-16)
