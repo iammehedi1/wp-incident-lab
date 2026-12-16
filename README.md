@@ -102,10 +102,11 @@ Tests: pytest with Hypothesis property tests (parsers never raise, percentiles s
 
 ## Related tools
 
-- [fpm-capacity-planner](https://github.com/iammehedi1/fpm-capacity-planner): size a PHP-FPM pool from logs.
-- [slowlog-lens](https://github.com/iammehedi1/slowlog-lens): read PHP-FPM slowlogs by plugin.
-- [nginx-wp-lint](https://github.com/iammehedi1/nginx-wp-lint): lint nginx configs for WordPress.
-- [incident-timeline](https://github.com/iammehedi1/incident-timeline): write up the incident afterwards.
+- [fpm-capacity-planner](https://github.com/iammehedi1/fpm-capacity-planner): PHP-FPM pool sizing from measured memory and traffic; use it to turn the saturation scenario's peak worker memory and queue data into a defensible `pm.max_children`.
+- [slowlog-lens](https://github.com/iammehedi1/slowlog-lens): WordPress-aware PHP-FPM slowlog analyzer; use it on the slowlogs the scenarios collect to name the plugin behind each slow request.
+- [wp-hosting-doctor](https://github.com/iammehedi1/wp-hosting-doctor): Read-only WP-CLI checks for autoload, cron, PHP and Action Scheduler; use it to inspect the lab's memory and autoload scenarios with a production-style report.
+- [nginx-wp-lint](https://github.com/iammehedi1/nginx-wp-lint): WordPress-aware nginx config linter; use it to review the lab's nginx timeouts and FastCGI settings behind the 504.
+- [incident-timeline](https://github.com/iammehedi1/incident-timeline): Turns logs into a UTC timeline with status updates and a postmortem; use it to write up the incident after a lab run.
 
 ## License
 
