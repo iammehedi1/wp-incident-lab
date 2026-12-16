@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .analyze import Evidence, _phase_of
+from .analyze import Evidence, _finite_number, _phase_of, event_rows
 
 MAX_LOG_LINES = 600
 
@@ -52,13 +52,13 @@ def build_timeline(ev: Evidence) -> dict[str, Any]:
         fpm["t"].append(_t(ev, s["ts_ms"]))
         for key, name in (("active", "active processes"), ("idle", "idle processes"),
                           ("queue", "listen queue"), ("total", "total processes")):
-            fpm[key].append(f.get(name) if f else None)
+            fpm[key].append(_finite_number(f.get(name)) if f else None)
 
     db: dict[str, list[Any]] = {k: [] for k in ("t", "lock_waits", "queries", "oldest_trx_s")}
     for s in ev.db_samples:
         db["t"].append(_t(ev, s["ts_ms"]))
         for key in ("lock_waits", "queries", "oldest_trx_s"):
-            db[key].append(s.get(key))
+            db[key].append(_finite_number(s.get(key)))
 
     logs: list[dict[str, Any]] = []
     for e in ev.nginx_errors:
@@ -83,8 +83,7 @@ def build_timeline(ev: Evidence) -> dict[str, Any]:
         "t0_ms": ev.t0,
         "end_s": _t(ev, max(end for _s, end in ev.phases.values())),
         "phases": [{"name": n, "start_s": _t(ev, s), "end_s": _t(ev, e)} for n, (s, e) in ev.phases.items()],
-        "events": [{"t": _t(ev, int(e["ts_ms"])), "kind": e.get("kind", ""), "detail": e.get("detail", "")}
-                   for e in ev.events if e.get("ts_ms", "").isdigit()],
+        "events": [{"t": _t(ev, ts), "kind": kind, "detail": detail} for ts, kind, detail in event_rows(ev)],
         "kinds": kinds,
         "uris": uris,
         "requests": req,

@@ -72,6 +72,77 @@ def test_check_header():
     c = p.parse_check("# check: x\n# where: php\n# command: tail -n 1 f\n# at_ms: 5\n# took_ms: 2\n# ---\nout\n")
     assert c is not None and (c.id, c.where, c.at_ms, c.output) == ("x", "php", 5, "out")
     assert p.parse_check("no header") is None
+    huge = p.parse_check("# check: x\n# at_ms: " + "9" * 400 + "\n# ---\nout\n")
+    assert huge is None
+
+
+def test_parsers_reject_nonfinite_and_huge_numeric_values():
+    rows, bad = p.parse_nginx_access([
+        json.dumps({"msec": 1e308, "request_time": 0.0, "status": 200}),
+        '{"msec": Infinity, "request_time": 0, "status": 200}',
+        json.dumps({"msec": 1765000017.0, "request_time": 1e308, "status": 200}),
+        json.dumps({"msec": -1.0, "request_time": 0.0, "status": 200}),
+        json.dumps({"msec": 1765000017.0, "request_time": 0.001, "status": 200,
+                    "upstream_header_time": "Infinity"}),
+    ])
+    assert bad == 4 and len(rows) == 1
+    assert rows[0].upstream_header_time is None
+
+    fpm, bad = p.parse_fpm_access([
+        "2025-12-06T05:46:41+0000 a1 20 200 1e400 4096 20.62% GET /",
+        "2025-12-06T05:46:41+0000 a1 20 200 48.5 " + "9" * 400 + " 20.62% GET /",
+        "2025-12-06T05:46:41+0000 a1 20 200 48.5 4096 Infinity% GET /",
+        "2025-12-06T05:46:41+0000 a1 20 200 48.5 -1 20.62% GET /",
+    ])
+    assert bad == 4 and not fpm
+
+    jsonl, bad = p.parse_jsonl([
+        '{"ts_ms": 1e400}',
+        '{"ts_ms": Infinity}',
+        '{"ts_ms": NaN}',
+        '{"ts_ms": ' + "9" * 400 + "}",
+        '{"ts_ms": 1765000005000}',
+    ])
+    assert bad == 4 and jsonl == [{"ts_ms": 1765000005000}]
+
+
+def test_parsers_accept_crlf_lines():
+    errors, bad = p.parse_nginx_error(
+        ['2025/12/06 05:46:55 [error] 30#30: *41 upstream timed out, request: "GET / HTTP/1.1"\r\n'])
+    assert bad == 0 and errors[0].message == 'upstream timed out, request: "GET / HTTP/1.1"'
+    assert "\r" not in errors[0].line
+
+    logs, bad = p.parse_fpm_log(["[06-Dec-2025 05:46:52] WARNING: reached pm.max_children\r\n"])
+    assert bad == 0 and logs[0].message == "reached pm.max_children"
+
+    traces, bad = p.parse_slowlog([
+        "[06-Dec-2025 05:46:53]  [pool www] pid 25\r\n",
+        "script_filename = /var/www/html/index.php\r\n",
+        "[0x00007f5e2a213d00] curl_exec() /var/www/html/wp-includes/Curl.php:205\r\n",
+    ])
+    assert bad == 0 and traces[0].script == "/var/www/html/index.php"
+    assert traces[0].frames[0].file.endswith("Curl.php") and "\r" not in traces[0].text
+
+    access, bad = p.parse_fpm_access(
+        ["2025-12-06T05:46:41+0000 a1 20 200 48.500 4096 20.62% GET /\r\n"])
+    assert bad == 0 and access[0].uri == "/"
+
+
+def test_invalid_calendar_dates_are_malformed():
+    rows, bad = p.parse_nginx_error([
+        "2025/02/30 00:00:00 [error] 1#1: x",
+        "2025/12/06 24:00:00 [error] 1#1: x",
+    ])
+    assert bad == 2 and not rows
+
+    logs, bad = p.parse_fpm_log([
+        "[30-Feb-2025 00:00:00] WARNING: x",
+        "[06-Dec-2025 99:99:99] WARNING: x",
+    ])
+    assert bad == 2 and not logs
+
+    traces, bad = p.parse_slowlog(["[30-Feb-2025 00:00:00]  [pool www] pid 25"])
+    assert bad == 1 and not traces
 
 
 @settings(max_examples=300)

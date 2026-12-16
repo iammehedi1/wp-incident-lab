@@ -85,7 +85,7 @@ Checks taken mid-incident: HTTP probe, nginx error log, status codes by URI, FPM
 | Local (macOS) | `make lint test`, site build, Playwright e2e | Python 3.13, Node 22, Chromium (Playwright 1.65) |
 | CI (`ubuntu-latest`) | lint, tests, the lab (all five scenarios), site build, e2e, Pages | nginx 1.30.9, PHP 8.4.28, MariaDB 11.8.10, WordPress 7.2, WP-CLI 2.12.0, k6 1.8.3, Docker 29.4.2, Compose 5.1.3 |
 
-Tests: pytest with Hypothesis property tests (parsers never raise, percentiles stay in range) and a golden summary on a synthetic fixture; `mypy --strict`, `ruff`, `shellcheck`, `actionlint`, `php -l`, `tsc --checkJs --strict` on the console.
+Tests: pytest with Hypothesis property tests (parsers never raise, percentiles stay in range), a golden summary on a synthetic fixture, and site-builder and workflow checks; `mypy --strict`, `ruff`, `shellcheck`, `actionlint`, `php -l`, `tsc --checkJs --strict` on the console.
 
 ## Compared with
 

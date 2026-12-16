@@ -75,6 +75,12 @@ jobs:
     needs: lab
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # Job-level permissions replace the workflow's contents: read default, and configure-pages
+    # needs pages: write to read the Pages site metadata.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

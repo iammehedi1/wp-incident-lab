@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import calendar
 import json
+import math
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -36,14 +37,22 @@ class Access:
 def _upstream_seconds(value: object) -> float | None:
     """nginx writes '-', '', '0.512' or '0.001, 0.512' (one value per upstream tried)."""
     if not isinstance(value, str):
-        return float(value) if isinstance(value, (int, float)) else None
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            try:
+                seconds = float(value)
+            except OverflowError:
+                return None
+            return seconds if math.isfinite(seconds) else None
+        return None
     total, seen = 0.0, False
     for part in re.split(r"[,:]\s*", value):
         try:
-            total += float(part)
-            seen = True
+            seconds = float(part)
         except ValueError:
             continue
+        if math.isfinite(seconds):
+            total += seconds
+            seen = True
     return total if seen else None
 
 
@@ -56,11 +65,18 @@ def parse_nginx_access(lines: Iterable[str]) -> tuple[list[Access], int]:
             continue
         try:
             d = json.loads(line)
-            end_ms = round(float(d["msec"]) * 1000)
+            msec = float(d["msec"])
             rt = float(d["request_time"])
+            if not (math.isfinite(msec) and math.isfinite(rt)) or msec < 0 or rt < 0:
+                raise ValueError("non-finite or negative timing")
+            end_ms_float = msec * 1000
+            rt_ms_float = rt * 1000
+            if not (math.isfinite(end_ms_float) and math.isfinite(rt_ms_float)):
+                raise OverflowError("timing out of range")
+            end_ms = round(end_ms_float)
             out.append(Access(
                 end_ms=end_ms,
-                start_ms=end_ms - round(rt * 1000),
+                start_ms=end_ms - round(rt_ms_float),
                 rid=str(d.get("rid", "")),
                 method=str(d.get("method", "")),
                 uri=str(d.get("uri", "")),
@@ -73,7 +89,7 @@ def parse_nginx_access(lines: Iterable[str]) -> tuple[list[Access], int]:
                 phase=str(d.get("phase", "")),
                 kind=str(d.get("kind", "")),
             ))
-        except (ValueError, KeyError, TypeError, AttributeError):
+        except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
             bad += 1
     return out, bad
 
@@ -98,6 +114,7 @@ class NginxError:
 
 
 def _utc_ms(y: int, mo: int, d: int, h: int, mi: int, s: int) -> int:
+    datetime(y, mo, d, h, mi, s)
     return calendar.timegm((y, mo, d, h, mi, s, 0, 0, 0)) * 1000
 
 
@@ -106,7 +123,7 @@ def parse_nginx_error(lines: Iterable[str]) -> tuple[list[NginxError], int]:
     out: list[NginxError] = []
     bad = 0
     for raw in lines:
-        line = raw.rstrip("\n")
+        line = raw.rstrip("\r\n")
         if not line.strip():
             continue
         m = _NGINX_ERR.match(line)
@@ -162,7 +179,7 @@ def parse_fpm_log(lines: Iterable[str]) -> tuple[list[FpmLog], int]:
     out: list[FpmLog] = []
     bad = 0
     for raw in lines:
-        line = raw.rstrip("\n")
+        line = raw.rstrip("\r\n")
         if not line.strip():
             continue
         m = _FPM_TS.match(line)
@@ -219,7 +236,7 @@ def parse_slowlog(lines: Iterable[str]) -> tuple[list[SlowTrace], int]:
             out.append(cur)
 
     for raw in lines:
-        line = raw.rstrip("\n")
+        line = raw.rstrip("\r\n")
         h = _SLOW_HEAD.match(line)
         if h:
             close()
@@ -271,26 +288,53 @@ def parse_fpm_access(lines: Iterable[str]) -> tuple[list[FpmAccess], int]:
     out: list[FpmAccess] = []
     bad = 0
     for raw in lines:
-        parts = raw.rstrip("\n").split(" ", 8)
+        line = raw.rstrip("\r\n")
+        parts = line.split(" ", 8)
         if len(parts) < 8 or not parts[0]:
-            if raw.strip():
+            if line.strip():
                 bad += 1
             continue
         try:
             start = datetime.strptime(parts[0], _FPM_ACCESS_TS)
+            duration_ms = float(parts[4])
+            peak_mem_kb = int(parts[5])
+            cpu_pct = float(parts[6].rstrip("%"))
+            if not (math.isfinite(duration_ms) and math.isfinite(cpu_pct)):
+                raise ValueError("non-finite timing")
+            if duration_ms < 0 or peak_mem_kb < 0 or cpu_pct < 0:
+                raise ValueError("negative metric")
+            try:
+                peak_mem_float = float(peak_mem_kb)
+            except OverflowError as e:
+                raise ValueError("memory out of range") from e
+            if not math.isfinite(peak_mem_float):
+                raise ValueError("memory out of range")
+            start_ms = round(start.timestamp() * 1000)
+            if not math.isfinite(float(start_ms)):
+                raise ValueError("timestamp out of range")
             out.append(FpmAccess(
-                start_ms=round(start.timestamp() * 1000),
+                start_ms=start_ms,
                 rid=parts[1], pid=int(parts[2]), status=int(parts[3]),
-                duration_ms=float(parts[4]), peak_mem_kb=int(parts[5]),
-                cpu_pct=float(parts[6].rstrip("%")), method=parts[7],
+                duration_ms=duration_ms, peak_mem_kb=peak_mem_kb,
+                cpu_pct=cpu_pct, method=parts[7],
                 uri=parts[8] if len(parts) > 8 else "",
             ))
-        except (ValueError, IndexError):
+        except (ValueError, IndexError, OverflowError, OSError):
             bad += 1
     return out, bad
 
 
 # ---------------------------------------------------------------- samplers, TSV side files, checks
+
+def _finite_ts(value: object) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        number = float(value)
+    except OverflowError:
+        return False
+    return math.isfinite(number)
+
 
 def parse_jsonl(lines: Iterable[str]) -> tuple[list[dict[str, object]], int]:
     out: list[dict[str, object]] = []
@@ -303,7 +347,7 @@ def parse_jsonl(lines: Iterable[str]) -> tuple[list[dict[str, object]], int]:
         except ValueError:
             bad += 1
             continue
-        if isinstance(d, dict) and isinstance(d.get("ts_ms"), (int, float)):
+        if isinstance(d, dict) and _finite_ts(d.get("ts_ms")):
             out.append(d)
         else:
             bad += 1
@@ -347,7 +391,11 @@ def parse_check(text: str) -> Check | None:
             k, v = line[2:].split(": ", 1)
             meta[k] = v
     try:
+        at_ms = int(meta.get("at_ms", "0"))
+        took_ms = int(meta.get("took_ms", "0"))
+        float(at_ms)
+        float(took_ms)
         return Check(meta["check"], meta.get("where", ""), meta.get("command", ""),
-                     int(meta.get("at_ms", "0")), int(meta.get("took_ms", "0")), body.rstrip("\n"))
-    except (KeyError, ValueError):
+                     at_ms, took_ms, body.rstrip("\n"))
+    except (KeyError, ValueError, OverflowError):
         return None

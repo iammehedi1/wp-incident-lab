@@ -82,14 +82,18 @@ def load(root: Path | str) -> Evidence:
     phases: dict[str, tuple[int, int]] = {}
     starts: dict[str, int] = {}
     for row in p.parse_rows_tsv((root / "phases.tsv").read_text()):
+        phase = row.get("phase")
+        if not phase:
+            continue
         try:
             ts = int(row["ts_ms"])
-        except (KeyError, ValueError):
+            float(ts)
+        except (KeyError, ValueError, OverflowError):
             continue
         if row.get("event") == "start":
-            starts[row["phase"]] = ts
-        elif row.get("event") == "end" and row.get("phase") in starts:
-            phases[row["phase"]] = (starts[row["phase"]], ts)
+            starts[phase] = ts
+        elif row.get("event") == "end" and phase in starts:
+            phases[phase] = (starts[phase], ts)
     missing = [ph for ph in PHASES if ph not in phases]
     if missing:
         raise EvidenceError(f"{root}: phases without start/end: {', '.join(missing)}")
@@ -106,9 +110,14 @@ def load(root: Path | str) -> Evidence:
         f = root / "k6" / f"k6-{ph}.json"
         if f.is_file():
             try:
-                k6[ph] = json.loads(f.read_text())
+                data = json.loads(f.read_text())
             except ValueError:
                 malformed[f"k6/k6-{ph}.json"] = 1
+            else:
+                if isinstance(data, dict):
+                    k6[ph] = data
+                else:
+                    malformed[f"k6/k6-{ph}.json"] = 1
     checks = {}
     for f in sorted((root / "checks").glob("*.txt")):
         c = p.parse_check(f.read_text(errors="replace"))
@@ -159,15 +168,26 @@ def _in(ts: float, window: tuple[int, int]) -> bool:
     return window[0] <= ts <= window[1]
 
 
+def _finite_number(v: Any) -> int | float | None:
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    try:
+        number = float(v)
+    except OverflowError:
+        return None
+    return v if math.isfinite(number) else None
+
+
 def _fpm_value(sample: dict[str, Any], key: str) -> int | None:
     fpm = sample.get("fpm")
-    if isinstance(fpm, dict) and isinstance(fpm.get(key), (int, float)):
-        return int(fpm[key])
+    if isinstance(fpm, dict):
+        value = _finite_number(fpm.get(key))
+        return int(value) if value is not None else None
     return None
 
 
 def _maxof(values: Iterable[int | float | None]) -> int | float | None:
-    vals = [v for v in values if v is not None]
+    vals = [n for v in values if (n := _finite_number(v)) is not None]
     return max(vals) if vals else None
 
 
@@ -229,16 +249,26 @@ def phase_summary(ev: Evidence, phase: str) -> dict[str, Any]:
     out["php"]["workers_needed"] = (round(len(rows) / duration_s * mean_ms / 1000, 2)
                                     if mean_ms is not None and duration_s else None)
 
-    k = ev.k6.get(phase, {}).get("metrics", {})
+    raw_metrics = ev.k6.get(phase, {}).get("metrics", {})
+    k: dict[str, Any] = raw_metrics if isinstance(raw_metrics, dict) else {}
+
+    def k6_values(metric: str) -> dict[str, Any]:
+        entry = k.get(metric)
+        values = entry.get("values") if isinstance(entry, dict) else None
+        return values if isinstance(values, dict) else {}
+
     if k:
-        dur_v = k.get("http_req_duration", {}).get("values", {})
+        dur_v = k6_values("http_req_duration")
+        p50_ms = _finite_number(dur_v.get("med"))
+        p95_ms = _finite_number(dur_v.get("p(95)"))
+        dropped = _finite_number(k6_values("dropped_iterations").get("count"))
         out["k6"] = {
-            "requests": k.get("http_reqs", {}).get("values", {}).get("count"),
-            "failed_rate": k.get("http_req_failed", {}).get("values", {}).get("rate"),
-            "p50_ms": round(dur_v["med"], 1) if "med" in dur_v else None,
-            "p95_ms": round(dur_v["p(95)"], 1) if "p(95)" in dur_v else None,
-            "dropped_iterations": k.get("dropped_iterations", {}).get("values", {}).get("count", 0),
-            "max_vus": k.get("vus_max", {}).get("values", {}).get("max"),
+            "requests": _finite_number(k6_values("http_reqs").get("count")),
+            "failed_rate": _finite_number(k6_values("http_req_failed").get("rate")),
+            "p50_ms": round(float(p50_ms), 1) if p50_ms is not None else None,
+            "p95_ms": round(float(p95_ms), 1) if p95_ms is not None else None,
+            "dropped_iterations": dropped if dropped is not None else 0,
+            "max_vus": _finite_number(k6_values("vus_max").get("max")),
         }
     return out
 
@@ -262,7 +292,7 @@ def signatures(ev: Evidence) -> dict[str, dict[str, Any]]:
     }
     for sid, (src, rx, label) in SIGNATURES.items():
         pat = re.compile(rx)
-        hits = [(ts, line) for ts, line in sources[src] if pat.search(line)]
+        hits = sorted(((ts, line) for ts, line in sources[src] if pat.search(line)), key=lambda item: item[0])
         if not hits:
             continue
         by_phase = Counter(_phase_of(ev, ts) for ts, _ in hits)
@@ -310,6 +340,21 @@ def _num(v: str) -> int | float | str:
             return v
 
 
+def event_rows(ev: Evidence) -> list[tuple[int, str, str]]:
+    rows: list[tuple[int, str, str]] = []
+    for e in ev.events:
+        raw = e.get("ts_ms", "")
+        if not (raw.isascii() and raw.isdigit()):
+            continue
+        ts = int(raw)
+        try:
+            float(ts)
+        except OverflowError:
+            continue
+        rows.append((ts, e.get("kind", ""), e.get("detail", "")))
+    return rows
+
+
 def summarize(ev: Evidence) -> dict[str, Any]:
     return {
         "scenario": ev.root.name,
@@ -318,8 +363,7 @@ def summarize(ev: Evidence) -> dict[str, Any]:
         "signatures": signatures(ev),
         "slowlog": slowlog_summary(ev),
         "fix": {k: _num(v) for k, v in ev.fix.items()},
-        "events": [{"ts_ms": int(e["ts_ms"]), "kind": e.get("kind", ""), "detail": e.get("detail", "")}
-                   for e in ev.events if e.get("ts_ms", "").isdigit()],
+        "events": [{"ts_ms": ts, "kind": kind, "detail": detail} for ts, kind, detail in event_rows(ev)],
         "versions": ev.versions,
         "checks": sorted(ev.checks),
         "malformed_lines": {k: v for k, v in ev.malformed.items() if v},

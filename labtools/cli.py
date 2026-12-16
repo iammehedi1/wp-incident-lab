@@ -87,11 +87,12 @@ def cmd_report(a: argparse.Namespace) -> int:
     for f in sorted(root.glob("*/summary.json")):
         s = json.loads(f.read_text())
         inc, ver = s["phases"]["incident"], s["phases"]["verify"]
+        expectations = s.get("expectations", [])
         rows.append({
             "scenario": s["scenario"],
             "incident": f"{inc['errors_5xx']}/{inc['requests']} 5xx, p95 {_fmt(inc['p95_ms'], ' ms')}",
             "verify": f"{ver['errors_5xx']}/{ver['requests']} 5xx, p95 {_fmt(ver['p95_ms'], ' ms')}",
-            "passed": all(r["ok"] for r in s.get("expectations", [])),
+            "passed": bool(expectations) and all(r["ok"] for r in expectations),
         })
     if not rows:
         print(f"no */summary.json under {root}", file=sys.stderr)
@@ -130,6 +131,6 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     try:
         return int(a.fn(a))
-    except (EvidenceError, FileNotFoundError, json.JSONDecodeError) as e:
+    except (EvidenceError, FileNotFoundError, KeyError, TypeError, ValueError) as e:
         print(f"labtools: {e}", file=sys.stderr)
         return EXIT_INPUT

@@ -82,7 +82,10 @@ def _get(data: Any, path: str) -> Any:
 def fmt(value: Any, kind: str) -> str:
     if value is None:
         raise BuildError("value missing")
-    v = float(value)
+    try:
+        v = float(value)
+    except (TypeError, ValueError, OverflowError) as e:
+        raise BuildError(f"value {value!r} is not a number") from e
     if kind == "int":
         return f"{round(v):,}"
     if kind == "ms":
@@ -105,6 +108,18 @@ def fmt(value: Any, kind: str) -> str:
 _PLACEHOLDER = re.compile(r"\{\{([\w.\-]+)(?::(\w+))?\}\}")
 
 
+def render_plain(text: str, ctx: dict[str, Any], where: str) -> str:
+    """Fill {{path:format}} placeholders without HTML escaping (for attributes/titles)."""
+
+    def sub(m: re.Match[str]) -> str:
+        val = _get(ctx, m.group(1))
+        if val is None:
+            raise BuildError(f"{where}: placeholder {m.group(0)} has no value in the evidence")
+        return fmt(val, m.group(2) or "num") if isinstance(val, (int, float)) else str(val)
+
+    return _PLACEHOLDER.sub(sub, text)
+
+
 def render_text(text: str, ctx: dict[str, Any], where: str) -> str:
     """Escape authored text, then fill {{path:format}} placeholders from the summary."""
 
@@ -117,6 +132,15 @@ def render_text(text: str, ctx: dict[str, Any], where: str) -> str:
     out = _PLACEHOLDER.sub(sub, esc(text).replace("&#x27;", "'"))
     # `code` spans in authored text
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", out)
+
+
+def safe_url(url: object) -> str | None:
+    text = str(url)
+    return text if re.match(r"(?i)^https?://", text) else None
+
+
+def script_json(data: Any) -> str:
+    return json.dumps(data).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
 # ---------------------------------------------------------------- shared page parts
@@ -139,8 +163,9 @@ def page(title: str, description: str, prefix: str, current: str, scenarios: lis
     sha = str(meta.get("sha", "local"))
     commit = (f'<a href="{REPO_URL}/commit/{esc(sha)}">commit <code>{esc(sha[:7])}</code></a>'
               if sha != "local" else "local build")
-    run = (f'<a href="{esc(meta["run_url"])}">CI run {esc(meta.get("run_id"))}</a>'
-           if meta.get("run_url") else "no CI run")
+    run_url = safe_url(meta["run_url"]) if meta.get("run_url") else None
+    run = (f'<a href="{esc(run_url)}">CI run {esc(meta.get("run_id"))}</a>'
+           if run_url else "no CI run")
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -382,7 +407,7 @@ def scenario_body(s: dict[str, Any]) -> str:
       <noscript><details><summary>Show the answer</summary><p>{t(q["explain"])}</p></details></noscript>
     </form>
     <template id="explain">{t(q["explain"])}</template>
-    <script type="application/json" id="answer-key">{json.dumps({"answer": q["answer"]})}</script>
+    <script type="application/json" id="answer-key">{script_json({"answer": q["answer"]})}</script>
   </div>
 
   <div role="tabpanel" id="p-logs" aria-labelledby="tab-logs" tabindex="0">
@@ -445,7 +470,7 @@ def index_body(scenarios: list[dict[str, Any]], meta: dict[str, Any]) -> str:
             f'<span class="pass">{len(s["summary"]["expectations"])} of {len(s["summary"]["expectations"])}</span>' if passed
             else '<span class="failed">failed</span>',
         ])
-    lib = table("Five incidents, each reproduced in this CI run", ["Scenario", "What the visitor sees", "Decisive signal",
+    lib = table("Incidents reproduced in this CI run", ["Scenario", "What the visitor sees", "Decisive signal",
                 "Incident", "After the fix, same load", "Assertions"], rows, row_header=True)
     versions = scenarios[0]["summary"]["versions"] if scenarios else {}
     vrows = [[esc(k), f"<code>{esc(v)}</code>"] for k, v in versions.items()]
@@ -453,7 +478,7 @@ def index_body(scenarios: list[dict[str, Any]], meta: dict[str, Any]) -> str:
     return f"""
 <div>
   <h1>WordPress incidents, reproduced on every commit</h1>
-  <p class="lede">Five production failures a WordPress host sees every week, each run on real containers in GitHub Actions:
+  <p class="lede">Production failures a WordPress host sees every week, each run on real containers in GitHub Actions:
     trigger, load, evidence captured mid-incident, the fix, and a second run of the same load to prove it.
     Every number and log line on these pages comes from CI run {esc(meta.get("run_id") or "local")} at commit
     <code>{esc(sha[:7])}</code>.</p>
@@ -538,11 +563,14 @@ def build(evidence: Path | str, out: Path | str, expect_sha: str | None = None) 
         (d / "data.json").write_text(json.dumps(s["timeline"], separators=(",", ":")))
         body = scenario_body(s)
         c = s["console"]
+        where = f"scenarios/{name}/console.json"
+        title = render_plain(str(c["title"]), s["ctx"], where)
+        description = render_plain(str(c["symptom"]), s["ctx"], where)
         (d / "index.html").write_text(page(
-            f'{c["title"]} | WordPress Incident Lab', c["symptom"], "../../", s["name"], scenarios, meta, body,
+            f'{title} | WordPress Incident Lab', description, "../../", s["name"], scenarios, meta, body,
             '<script type="module" src="../../console.js"></script>'))
     (out / "index.html").write_text(page(
-        "WordPress Incident Lab: five incidents reproduced in CI",
+        "WordPress Incident Lab: WordPress incidents reproduced in CI",
         "PHP-FPM saturation, a hung partner API, an InnoDB lock wait, PHP memory exhaustion and autoload bloat, "
         "each reproduced on real containers with CI-captured evidence.",
         "", "", scenarios, meta, index_body(scenarios, meta)))
