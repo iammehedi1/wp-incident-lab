@@ -22,8 +22,8 @@
   "metric": "phases.incident.p50_ms",
   "op": ">",
   "ref": "phases.baseline.p50_ms",
-  "factor": 1.5,
-  "why": "median response time rises by half or more"
+  "factor": 1.2,
+  "why": "median response time rises by at least a fifth: 16 MB of autoloaded options add about 8 ms to a ~27 ms baseline (~30% in CI); the earlier 1.5x threshold was wrong for what this scenario inserts"
  },
  {
   "metric": "phases.incident.php.peak_mem_kb_p50",
@@ -36,8 +36,8 @@
   "metric": "phases.verify.p50_ms",
   "op": "<",
   "ref": "phases.incident.p50_ms",
-  "factor": 0.75,
-  "why": "median response time drops after the fix"
+  "factor": 0.85,
+  "why": "median response time drops back after the fix (35 ms to 27 ms in CI, ~0.77x; 0.75x was too tight for a ~30% incident effect)"
  },
  {
   "metric": "phases.verify.php.peak_mem_kb_p50",

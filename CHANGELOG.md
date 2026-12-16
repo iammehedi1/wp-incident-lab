@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- All five scenarios are in the default `make ci` / `scripts/lab.sh ci` set and publish only when their `expect.json` passes: hung partner API, PHP memory fatal and autoload bloat join PHP-FPM pool saturation and InnoDB row lock wait.
+- PHP `fastcgi.logging` is enabled in the lab's PHP config, so PHP fatals reach nginx's error log as FastCGI stderr (the base image sets it Off) as well as the FPM log.
+- Plugin fixes now respawn PHP-FPM workers and validate opcache timestamps, so the fixed file and clean worker memory are used in verification.
+- Autoload bloat latency expectations match the measured effect (about 30% higher median and 5.7x PHP peak memory, not 1.5x median); the 1.2x / 0.85x thresholds and reasoning are in `expect.json` and the scenario comments.
+
 ## 0.2.0 (2026-12-16)
 
 - Scenario library: PHP-FPM pool saturation and InnoDB row lock wait run and publish in CI; hung partner API, PHP memory fatal and autoload bloat run but are not published yet.

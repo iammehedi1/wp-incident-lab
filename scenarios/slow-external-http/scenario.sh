@@ -17,6 +17,8 @@ sc_trigger() {
 }
 
 sc_fix() {
+  # deploy_plugin_file touches the file and respawns FPM workers, so opcache cannot keep serving
+  # the incident 15 s timeout during verification.
   deploy_plugin_file fix-lab-partner-rates.php lab-partner-rates
   event fix "deployed lab-partner-rates 1.1.0: 2 s timeout, 5 min cache, 60 s back-off after a failure"
   event note "the partner API is still hung during verification"

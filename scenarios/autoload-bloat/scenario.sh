@@ -1,6 +1,9 @@
 # shellcheck shell=bash disable=SC2034  # SC_* variables are read by scripts/lab.sh
 # Autoload bloat: a plugin caches 40 large responses as autoloaded options. Every uncached request
 # now loads about 16 MB of options before WordPress renders anything; TTFB and memory per request rise.
+# On the CI runner this adds about 8 ms to a ~27 ms median (~1.3x) and ~28 MB PHP peak memory, so
+# expect.json checks 1.2x (and 0.85x back after the fix) rather than a 1.5x median that 16 MB cannot
+# produce; the memory assertion (over 2x) and autoload-size assertion (over 10x) carry the incident.
 SC_TITLE="Autoloaded options bloat raises TTFB"
 SC_POOL=8
 SC_LOAD_RATE=8

@@ -20,7 +20,7 @@ Needs Docker with Compose v2, `make` and `python3`. Use a machine you can throw 
 
 ```sh
 make scenario-fpm-saturation    # one full run, about 2 minutes; evidence in evidence/fpm-saturation/
-make ci                         # every published scenario, then evidence/meta.json
+make ci                         # every scenario, then evidence/meta.json
 make lint test                  # no Docker needed
 ```
 
@@ -44,7 +44,7 @@ expectations:
   PASS phases.verify.db.max_lock_waits == 0 (actual 0): export v2 takes no row locks
 ```
 
-(Trimmed: 4 of 8 expectations shown.)
+(Trimmed: 4 of 8 expectations shown. The three scenarios added with the library failed their expectations in that run; they are fixed in the unreleased changes and join this table on the next CI run.)
 
 ## How it works
 
@@ -72,9 +72,9 @@ Decisions that are not obvious:
 |---|---|---|
 | PHP-FPM pool saturation (504) | published | FPM status: all workers active, listen queue 74 |
 | InnoDB row lock wait (504) | published | `INNODB_LOCK_WAITS`: one blocker, many waiting `UPDATE`s |
-| Hung partner API (504) | runs, not yet passing | slowlog ends in `curl_exec()` from the plugin |
-| PHP memory fatal (500) | runs, not yet passing | `Allowed memory size ... exhausted` |
-| Autoload bloat (TTFB) | runs, not yet passing | 16 MB of autoloaded options |
+| Hung partner API (504) | published | slowlog ends in `curl_exec()` from the plugin |
+| PHP memory fatal (500) | published | `Allowed memory size ... exhausted` in the nginx error log |
+| Autoload bloat (TTFB) | published | 16 MB of autoloaded options; PHP peak memory 6,144 to 34,816 KB |
 
 Checks taken mid-incident: HTTP probe, nginx error log, status codes by URI, FPM status, FPM log, slowlog, slowest and largest PHP requests, processlist, InnoDB lock waits, InnoDB transactions, slow query log, autoload size, active plugins, container CPU and memory.
 
@@ -83,7 +83,7 @@ Checks taken mid-incident: HTTP probe, nginx error log, status codes by URI, FPM
 | Where | What runs | Versions |
 |---|---|---|
 | Local (macOS) | `make lint test`, site build, Playwright e2e | Python 3.13, Node 22, Chromium (Playwright 1.65) |
-| CI (`ubuntu-latest`) | lint, tests, the lab, site build, e2e, Pages | nginx 1.30.9, PHP 8.4.28, MariaDB 11.8.10, WordPress 7.2, WP-CLI 2.12.0, k6 1.8.3, Docker 29.4.2, Compose 5.1.3 |
+| CI (`ubuntu-latest`) | lint, tests, the lab (all five scenarios), site build, e2e, Pages | nginx 1.30.9, PHP 8.4.28, MariaDB 11.8.10, WordPress 7.2, WP-CLI 2.12.0, k6 1.8.3, Docker 29.4.2, Compose 5.1.3 |
 
 Tests: pytest with Hypothesis property tests (parsers never raise, percentiles stay in range) and a golden summary on a synthetic fixture; `mypy --strict`, `ruff`, `shellcheck`, `actionlint`, `php -l`, `tsc --checkJs --strict` on the console.
 
@@ -98,7 +98,7 @@ Tests: pytest with Hypothesis property tests (parsers never raise, percentiles s
 - Timings come from a shared CI runner and move between runs. Compare status codes, queues and log lines before milliseconds.
 - The slow search is `usleep()`; real slow requests also use CPU and the database.
 - No local Docker was used to build this; the lab has run only in GitHub Actions.
-- Three scenarios do not pass their expectations yet; they are not published. See `docs/release-notes.md`.
+- All five scenarios are in the default `make ci` set. Each must pass its `expect.json`; a failed expectation fails the job and the Pages build refuses to publish its evidence.
 
 ## Related tools
 

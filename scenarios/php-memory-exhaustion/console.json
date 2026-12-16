@@ -3,7 +3,7 @@
   "nav": "PHP memory fatal (500)",
   "symptom": "A product feed plugin loads the whole catalogue into one array. After an import from {{fix.catalogue_before:int}} to {{fix.catalogue_after_import:int}} products, every feed request hits `memory_limit` and ends in a fatal error.",
   "verdict": "The feed builds the full catalogue in memory and crosses `memory_limit` ({{fix.memory_limit}}). PHP stops with `Allowed memory size ... exhausted`; nginx passes on the 500. Pages stay fast; only the feed fails.",
-  "decisive": "`PHP Fatal error: Allowed memory size of 134217728 bytes exhausted` in the nginx error log, from `lab-product-feed`.",
+  "decisive": "`PHP Fatal error: Allowed memory size ... exhausted` in the nginx error log on `/?lab-feed=1`, from the `lab-product-feed` request.",
   "story": [
     "The shop exposes a product feed for a price comparison site. The plugin that builds it calls `get_posts()` with `numberposts => -1` and keeps every post object in an array before encoding it. With {{fix.catalogue_before:int}} products this peaks at {{phases.baseline.php.by_kind.feed.peak_mem_kb_max:mb}}.",
     "A catalogue import brings the shop to {{fix.catalogue_after_import:int}} products. The feed now needs more than the {{fix.memory_limit}} `memory_limit`, and every feed request ends in a fatal error and a 500. The rest of the site works, so a home-page uptime check stays green.",
@@ -12,10 +12,10 @@
   "diagnose_intro": "The price comparison partner reports that the product feed returns 500. The shop pages look fine. Pick the checks you would run, then name the cause.",
   "checks": {
     "http-probe": {"verdict": "rules-out", "note": "The home page is fast and returns 200. Whatever is wrong is limited to some URLs."},
-    "nginx-error-log": {"verdict": "decisive", "note": "`PHP Fatal error: Allowed memory size of 134217728 bytes exhausted` passed from FastCGI stderr, with the file and line in `lab-product-feed`. PHP's own fatal is the cause; nginx only relays it."},
+    "nginx-error-log": {"verdict": "decisive", "note": "`PHP Fatal error: Allowed memory size ... exhausted` passed from FastCGI stderr while the request was `/?lab-feed=1`. PHP's own fatal is the cause; nginx only relays it."},
     "nginx-access-status": {"verdict": "supports", "note": "Every 500 is on `/?lab-feed=1`. Other URLs succeed."},
     "fpm-status": {"verdict": "rules-out", "note": "Idle workers and no queue. This is not capacity."},
-    "fpm-log": {"verdict": "noise", "note": "Nothing about the fatal: with `log_errors` on and no `error_log` file set, PHP writes the fatal to FastCGI stderr, which ends up in nginx's error log, not here."},
+    "fpm-log": {"verdict": "supports", "note": "The same PHP SAPI fatal is in the FPM log too, with the same file and line. nginx's error log carries the FastCGI stderr copy (the lab enables `fastcgi.logging`); without it, this log is where the fatal would appear."},
     "fpm-slowlog": {"verdict": "noise", "note": "Feed requests may appear here because building the array takes time, but the slowlog cannot show memory."},
     "fpm-access-top": {"verdict": "decisive", "note": "Sorted by peak memory, the feed requests sit at about the `memory_limit` and every one is a 500. Page requests use a few MB."},
     "mysql-processlist": {"verdict": "noise", "note": "The feed's large `SELECT` can show here briefly. The database answers; PHP cannot hold the result."},
@@ -23,7 +23,7 @@
     "innodb-status": {"verdict": "rules-out", "note": "No long transactions."},
     "mysql-slow-log": {"verdict": "noise", "note": "Nothing over 1 s, or one large feed `SELECT`. Not the cause either way."},
     "wp-autoload": {"verdict": "rules-out", "note": "Autoloaded options are normal, so the memory is not going to options on every request."},
-    "wp-plugins": {"verdict": "supports", "note": "`lab-product-feed` is active: the plugin named in the fatal."},
+    "wp-plugins": {"verdict": "supports", "note": "`lab-product-feed` is active: it handles the failing `/?lab-feed=1` request."},
     "docker-stats": {"verdict": "noise", "note": "Container memory looks fine: `memory_limit` is per request, far below what the container has, so the container never comes close to its own limit."}
   },
   "question": {

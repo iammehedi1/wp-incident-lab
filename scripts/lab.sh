@@ -18,10 +18,8 @@ EV_ROOT="${EVIDENCE_ROOT:-evidence}"
 BASELINE_S="${LAB_BASELINE_S:-15}"
 INCIDENT_S="${LAB_INCIDENT_S:-30}"
 VERIFY_S="${LAB_VERIFY_S:-30}"
-# Run by `ci` and published. The other three run with `run <name>` but do not yet pass their own
-# expectations in CI (see docs/release-notes.md, "Next").
-ALL_SCENARIOS=(fpm-saturation innodb-lock-wait)
-WIP_SCENARIOS=(slow-external-http php-memory-exhaustion autoload-bloat)
+# Every scenario runs in `ci` and is published only if its expect.json passes.
+ALL_SCENARIOS=(fpm-saturation innodb-lock-wait slow-external-http php-memory-exhaustion autoload-bloat)
 
 export COMPOSE_PROFILES="${COMPOSE_PROFILES:-}"
 dc() { docker compose "$@"; }
@@ -86,7 +84,10 @@ deploy_plugin_file() { # deploy_plugin_file <file under scenario> <slug> : repla
   dc cp "$SC_DIR/$1" "php:/var/www/html/wp-content/plugins/$2/$2.php"
   # docker cp keeps the checkout mtime, which can equal the old file's; opcache would keep the old code.
   dc exec -T php touch "/var/www/html/wp-content/plugins/$2/$2.php"
-  sleep 3   # opcache.revalidate_freq=2 in the image: the new file is live within 2 s
+  # Respawn the FPM workers: new workers validate the new mtime (revalidate_freq=0) and start with
+  # clean process memory, while SIGUSR2 leaves the master's open log files intact.
+  dc exec -T php sh -c 'kill -s USR2 1'
+  sleep 3   # wait for the new workers to come up; wait_http in sc_fix's caller confirms readiness
 }
 
 # ---------------------------------------------------------------- samplers
@@ -295,6 +296,6 @@ PY
   log "all scenarios passed; evidence in ./$EV_ROOT"
 }
 
-cmd_list() { printf '%s\n' "${ALL_SCENARIOS[@]}"; printf '%s (work in progress)\n' "${WIP_SCENARIOS[@]}"; }
+cmd_list() { printf '%s\n' "${ALL_SCENARIOS[@]}"; }
 
 "cmd_${1:?usage: lab.sh run <scenario> | ci [scenario...] | list | reset}" "${@:2}"
