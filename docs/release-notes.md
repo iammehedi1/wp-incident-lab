@@ -1,5 +1,30 @@
 # Release notes
 
+## v0.2.0 (2026-12-16)
+
+An incident scenario library with an incident console. Two scenarios pass every expectation in CI and are published; three more run but do not pass yet.
+
+### Tested commit
+
+- Lab numbers in the README: CI run https://github.com/iammehedi1/wp-incident-lab/actions/runs/49790198581 at `2ef357d` (lint success; `fpm-saturation` and `innodb-lock-wait` passed, the other three failed their expectations, so the run failed).
+- Release commit, its CI run and Pages result: see the final section below, filled in after the run.
+
+### Checks
+
+| Check | Local (macOS) | CI |
+|---|---|---|
+| `make lint` (shellcheck, ruff, mypy --strict, actionlint, php -l, tsc) | pass | pass |
+| `make test` (pytest + Hypothesis, golden summary) | 16 passed | 16 passed |
+| `python3 site/build.py` against CI evidence | pass (run 49790198581, 2 scenarios) | runs in `pages` with `--expect-sha` |
+| `node site/e2e.mjs _site` (1440x900, 390x844, keyboard, diagnose flow, no console errors, no horizontal scroll) | pass | runs in `pages` |
+| The lab (`scripts/lab.sh ci`) | not run (no local Docker) | `pages` publishes only if it passes |
+
+### Next
+
+- Pass the three remaining scenarios. Known causes from run 49790198581: the plugin fix was not picked up because `docker cp` kept the old mtime and opcache served the old code (patched with `touch`, not yet verified); PHP fatals land in the FPM log, not nginx's, because the image sets `error_log = /dev/stderr` with `catch_workers_output`; autoload bloat raised the median 27 to 35 ms, below the 1.5x expectation.
+- Redis object cache outage scenario.
+- A true SYN-drop blackhole for the partner API (it currently accepts and never answers).
+
 ## v0.1.0 (2026-12-09)
 
 First public release: one reproducible incident (constrained PHP-FPM pool, nginx 504), its CI lab, and a static walkthrough built from the evidence of the same CI run.

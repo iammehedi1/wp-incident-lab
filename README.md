@@ -1,72 +1,111 @@
 # WordPress Incident Lab
 
-A disposable Docker Compose lab that reproduces one WordPress incident end to end: a PHP-FPM pool with one worker, a small burst of slow requests, and nginx answering **504 Gateway Timeout**. It records the baseline, the failure, the decisive nginx and PHP-FPM log lines, a measured fix, the recovery, and a clean second run.
+Real WordPress outages reproduced in throwaway containers on every commit, with the evidence an engineer would collect and an incident console built from it.
 
-Walkthrough (built from the CI evidence of the published commit): https://iammehedi1.github.io/wp-incident-lab/
+[![CI](https://github.com/iammehedi1/wp-incident-lab/actions/workflows/lab.yml/badge.svg)](https://github.com/iammehedi1/wp-incident-lab/actions/workflows/lab.yml)
+[![Release](https://img.shields.io/github/v/release/iammehedi1/wp-incident-lab)](https://github.com/iammehedi1/wp-incident-lab/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-All numbers in this repo and on the page are lab results from a GitHub Actions runner. The site, posts and traffic are synthetic.
+![Incident console for the PHP-FPM pool saturation scenario: request, FPM, InnoDB and memory lanes on one time axis](docs/screenshots/console-desktop.png)
 
-## What is in the lab
+Incident console: https://iammehedi1.github.io/wp-incident-lab/
 
-| Service | Image | Role |
-|---|---|---|
-| `nginx` | `nginx:1.27-alpine` | Published on `127.0.0.1:10180` only. `fastcgi_read_timeout 5s`. |
-| `php` | `wordpress:6.8-php8.3-fpm` | Pool `www` with `pm.max_children` from `FPM_MAX_CHILDREN` (default 1). |
-| `db` | `mariadb:11.4` | WordPress database, no published port. |
-| `wpcli` | `wordpress:cli-php8.3` | Seeds a fictional bakery site with three posts (profile `tools`). |
+## Why it exists
 
-A must-use plugin (`lab/wordpress/lab-slow-endpoint.php`) makes `?lab-slow=N` hold the worker for N seconds, capped at 8. It stands in for a slow uncached plugin call.
+Most "WordPress is slow" write-ups show a fix without the failure. This lab runs the failure: real nginx, PHP-FPM, MariaDB and WordPress, a k6 load generator, a trigger, 14 diagnosis checks taken while the incident is live, a fix, and the same load again. Every number and log line on the console comes from the CI run of the commit it shows. The site, posts and traffic are synthetic.
 
-## Run it
+## Quick start
 
-Needs Docker with Compose v2, `make`, `curl`, `openssl` and `python3`. Run it only on a machine or runner you can throw away. All traffic goes to `127.0.0.1:10180`; the scripts refuse ports outside 10100-10199.
+Needs Docker with Compose v2, `make` and `python3`. Use a machine you can throw away; the lab binds `127.0.0.1:10180` only.
 
 ```sh
-make up        # start nginx, php-fpm, mariadb; seed WordPress with wp-cli
-make baseline  # 3 single requests, expect 200
-make repro     # 3 slow requests + 1 visitor at once, expect 504
-make logs      # save logs and the decisive lines to evidence/run-1/
-make fix       # measure worker memory, raise pm.max_children
-make verify    # same burst, expect all 200
-make reset     # remove containers and volumes, check none are left
+make scenario-fpm-saturation    # one full run, about 2 minutes; evidence in evidence/fpm-saturation/
+make ci                         # every published scenario, then evidence/meta.json
+make lint test                  # no Docker needed
 ```
 
-`make run` does one full cycle. `make ci` does two cycles (the second proves the reset) and writes `evidence/meta.json`.
+## Example output
 
-## Tests
+From CI run [49790198581](https://github.com/iammehedi1/wp-incident-lab/actions/runs/49790198581) at commit `2ef357d` (GitHub-hosted runner, 4 CPUs):
 
-- `make test`: `bash -n` and `shellcheck` on the scripts, then `site/test_build.py`, a self-check of the page builder against a tiny synthetic fixture. Runs locally without Docker.
-- `docker compose config -q`: validates the Compose file (CI).
-- `make ci`: the lab itself. Asserts baseline 3/3 200, at least one 504 in the burst, the nginx `upstream timed out` line and the PHP-FPM `pm.max_children` warning in the logs, all 200 after the fix, no volumes left after reset, and a fresh install on the second run.
+| Scenario | Incident (5xx / requests, p95) | After the fix, same load | Fix |
+|---|---|---|---|
+| `fpm-saturation` | 98 / 206, 10,001 ms | 0 / 241, 2,031 ms | `pm.max_children` 3 to 9, from 54 MB peak worker RSS |
+| `innodb-lock-wait` | 141 / 149, 10,004 ms | 0 / 180, 35 ms | killed the blocking export (open 49 s); export v2 reads a snapshot |
 
-CI (`.github/workflows/lab.yml`) runs `lint`, then `lab`, then `pages`. The `pages` job downloads the evidence artifact of the same run and builds the page with `--expect-sha $GITHUB_SHA`, so the walkthrough can only show evidence from the commit it was built from. If the lab fails, nothing is published.
+```text
+$ python3 -m labtools analyze evidence/innodb-lock-wait --expect scenarios/innodb-lock-wait/expect.json
+slowlog: 8 traces; innermost frames {'mysqli_query': 8}; plugins {'lab-view-counter': 8}
 
-## Architecture decisions
-
-- **CI is the lab.** The lab needs Docker; GitHub Actions gives a throwaway host with Docker for every commit.
-- **Short timeout, small burst.** A 5 second nginx timeout and 4 requests per burst make the failure fast and deterministic: one worker, 3 second requests, FIFO listen queue.
-- **`pm = dynamic` with `min_spare_servers = 1`.** With one worker this makes PHP-FPM log `server reached pm.max_children setting` when it saturates. After the fix, start and max spare equal max_children, so all workers are ready before the burst.
-- **Measured fix, not a guess.** `make fix` reads the peak RSS (`VmHWM`) of a worker that served WordPress pages and sets `max_children = min(8, floor(256 MB / peak))`. RSS includes shared memory, so the estimate is cautious.
-- **Static page, built at CI time.** `site/build.py` (stdlib Python) turns the evidence files into HTML. No JavaScript. Raw evidence files ship next to the page.
-
-## Known limits
-
-- The slow endpoint is `sleep()`. Real slow requests also burn CPU and database time, which more workers can make worse.
-- Raising `pm.max_children` buys headroom; it does not fix the slow call.
-- Timings come from a shared CI runner and vary between runs. Compare status codes and log lines, not milliseconds.
-- No local Docker was used while building this repo; the Compose lab has only run in GitHub Actions.
-
-## Layout
-
+expectations:
+  PASS phases.incident.status.504 >= 1 (actual 141): the pool fills with blocked workers and nginx answers 504
+  PASS phases.incident.by_kind.home.status.504 >= 1 (actual 67): pages that never touch the locked row fail too
+  PASS phases.incident.db.max_lock_waits >= 1 (actual 8): InnoDB reports transactions in LOCK WAIT
+  PASS phases.verify.db.max_lock_waits == 0 (actual 0): export v2 takes no row locks
 ```
-compose.yaml               services, loopback port, volumes
-lab/nginx/default.conf     server block, log format, 5 s FastCGI timeout
-lab/php-fpm/zzz-lab-pool.conf  pool sizing from FPM_MAX_CHILDREN
-lab/wordpress/             synthetic slow endpoint (mu-plugin)
-scripts/lab.sh             up, baseline, repro, logs, fix, verify, reset, run, ci
-site/                      page template, CSS, self-hosted fonts, builder and its test
-docs/release-notes.md      tested commit, checks, CI and Pages results
+
+(Trimmed: 4 of 8 expectations shown.)
+
+## How it works
+
+```mermaid
+flowchart LR
+  k6[k6 open-model load] --> nginx --> fpm[PHP-FPM pool] --> db[(MariaDB)]
+  fpm -. slowlog, access log with request id .-> logs[(lab logs)]
+  nginx -. JSON access log, error log .-> logs
+  samp[samplers: FPM status, InnoDB every 1 s] --> logs
+  logs --> analyze[labtools analyze --expect] --> site[site/build.py] --> pages[GitHub Pages]
 ```
+
+Each run: seed, baseline load, trigger, incident load with the 14 checks in the middle, fix, verify load, collect, reset, analyze. A failed expectation fails the job, and the Pages job refuses evidence from another commit or a failed scenario.
+
+Decisions that are not obvious:
+
+- **Open-model load.** k6 `constant-arrival-rate` keeps sending at the set rate while the site is stuck, like real visitors. A closed model would slow down with the server and hide the queue.
+- **One request id end to end.** nginx `$request_id` goes to PHP-FPM as a FastCGI param and into the FPM access log, so nginx time, PHP time, queue time and peak memory are joined per request.
+- **FPM status on its own listener** (`pm.status_listen`), so it still answers when every worker is busy.
+- **The fix is measured.** Pool size comes from the peak RSS of a worker that served real pages; the blocker is found through `INNODB_LOCK_WAITS`, not by killing the oldest transaction.
+
+## Scenarios and checks
+
+| Scenario | Status | Decisive evidence |
+|---|---|---|
+| PHP-FPM pool saturation (504) | published | FPM status: all workers active, listen queue 74 |
+| InnoDB row lock wait (504) | published | `INNODB_LOCK_WAITS`: one blocker, many waiting `UPDATE`s |
+| Hung partner API (504) | runs, not yet passing | slowlog ends in `curl_exec()` from the plugin |
+| PHP memory fatal (500) | runs, not yet passing | `Allowed memory size ... exhausted` |
+| Autoload bloat (TTFB) | runs, not yet passing | 16 MB of autoloaded options |
+
+Checks taken mid-incident: HTTP probe, nginx error log, status codes by URI, FPM status, FPM log, slowlog, slowest and largest PHP requests, processlist, InnoDB lock waits, InnoDB transactions, slow query log, autoload size, active plugins, container CPU and memory.
+
+## Compatibility and test matrix
+
+| Where | What runs | Versions |
+|---|---|---|
+| Local (macOS) | `make lint test`, site build, Playwright e2e | Python 3.13, Node 22, Chromium (Playwright 1.65) |
+| CI (`ubuntu-latest`) | lint, tests, the lab, site build, e2e, Pages | nginx 1.30.9, PHP 8.4.28, MariaDB 11.8.10, WordPress 7.2, WP-CLI 2.12.0, k6 1.8.3, Docker 29.4.2, Compose 5.1.3 |
+
+Tests: pytest with Hypothesis property tests (parsers never raise, percentiles stay in range) and a golden summary on a synthetic fixture; `mypy --strict`, `ruff`, `shellcheck`, `actionlint`, `php -l`, `tsc --checkJs --strict` on the console.
+
+## Compared with
+
+- **A runbook or blog post**: explains the fix; this shows the failure, the evidence and the recovery under the same load.
+- **Grafana or an APM**: better for a fleet in production. This lab is for learning and testing a diagnosis, with every raw file kept.
+- **Chaos tools (Toxiproxy, Pumba)**: inject network faults; these scenarios inject application faults (plugin code, SQL, pool size) that hosting support sees every week.
+
+## Limits and safety
+
+- Timings come from a shared CI runner and move between runs. Compare status codes, queues and log lines before milliseconds.
+- The slow search is `usleep()`; real slow requests also use CPU and the database.
+- No local Docker was used to build this; the lab has run only in GitHub Actions.
+- Three scenarios do not pass their expectations yet; they are not published. See `docs/release-notes.md`.
+
+## Related tools
+
+- [fpm-capacity-planner](https://github.com/iammehedi1/fpm-capacity-planner): size a PHP-FPM pool from logs.
+- [slowlog-lens](https://github.com/iammehedi1/slowlog-lens): read PHP-FPM slowlogs by plugin.
+- [nginx-wp-lint](https://github.com/iammehedi1/nginx-wp-lint): lint nginx configs for WordPress.
+- [incident-timeline](https://github.com/iammehedi1/incident-timeline): write up the incident afterwards.
 
 ## License
 
